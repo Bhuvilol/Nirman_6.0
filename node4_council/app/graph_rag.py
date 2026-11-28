@@ -9,6 +9,10 @@ Expected Node 3 graph model used by ``CONTEXT_QUERY``::
         id, anomaly_signature, max_valve_adjustment_pct,
         purge_flow_min_sccm, purge_flow_max_sccm, max_purge_duration_sec })
 
+``Incident`` may also carry the successful values as numbers:
+``valve_adjustment_pct``, ``purge_flow_sccm`` and ``purge_duration_sec``. When all
+three exist they replace parsing of ``resolution_summary``.
+
 If Node 3 uses different labels or properties, change only ``CONTEXT_QUERY`` and
 keep its returned column names.
 """
@@ -17,13 +21,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
 from neo4j import AsyncDriver, AsyncGraphDatabase, Query, RoutingControl
 
 from app.config import MOCKS_DIR, Settings, get_settings
-from app.schemas import DriftAlert, GraphRagContext, OemSafetyBounds
+from app.schemas import DriftAlert, GraphRagContext, OemSafetyBounds, RagSource
 
 logger = logging.getLogger(__name__)
 
@@ -45,12 +50,22 @@ RETURN i.root_cause               AS historical_root_cause,
        o.purge_flow_min_sccm      AS purge_flow_min_sccm,
        o.purge_flow_max_sccm      AS purge_flow_max_sccm,
        o.max_purge_duration_sec   AS max_purge_duration_sec,
-       [c.id, s.id, i.id, o.id]   AS graph_trace
+       [c.id, s.id, i.id, o.id]   AS graph_trace,
+       i.valve_adjustment_pct     AS prior_valve_adjustment_pct,
+       i.purge_flow_sccm          AS prior_purge_flow_sccm,
+       i.purge_duration_sec       AS prior_purge_duration_sec
 ORDER BY i.occurred_at DESC
 LIMIT 1
 """
 
 _driver: AsyncDriver | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RagResult:
+    context: GraphRagContext
+    source: RagSource
+    fallback_reason: str | None = None
 
 
 def build_safe_fallback_context(alert: DriftAlert) -> GraphRagContext:
@@ -102,6 +117,15 @@ def _get_driver(settings: Settings) -> AsyncDriver:
     return _driver
 
 
+def _prior_parameters(record: dict[str, Any]) -> dict[str, Any] | None:
+    values = {
+        "target_valve_adjustment_pct": record.get("prior_valve_adjustment_pct"),
+        "purge_flow_sccm": record.get("prior_purge_flow_sccm"),
+        "purge_duration_sec": record.get("prior_purge_duration_sec"),
+    }
+    return None if any(value is None for value in values.values()) else values
+
+
 def _context_from_record(alert: DriftAlert, record: dict[str, Any]) -> GraphRagContext:
     return GraphRagContext.model_validate(
         {
@@ -119,6 +143,7 @@ def _context_from_record(alert: DriftAlert, record: dict[str, Any]) -> GraphRagC
             },
             "prior_resolution_summary": record["prior_resolution_summary"],
             "graph_trace": record["graph_trace"],
+            "prior_resolution_parameters": _prior_parameters(record),
         }
     )
 
@@ -139,16 +164,16 @@ async def _query_neo4j(alert: DriftAlert, settings: Settings) -> GraphRagContext
     return _context_from_record(alert, result.records[0].data())
 
 
-async def get_graph_rag_context(
+async def retrieve_graph_rag(
     alert: DriftAlert, settings: Settings | None = None
-) -> GraphRagContext:
-    """Retrieve context for ``alert``. Always returns a usable context.
+) -> RagResult:
+    """Retrieve context for ``alert`` and report where it came from.
 
     Connection errors, timeouts, empty results and malformed data all resolve to
     the safe fallback context.
     """
     settings = settings or get_settings()
-    source = "mock file" if settings.use_mock_graph_rag else "Neo4j"
+    source: RagSource = "mock" if settings.use_mock_graph_rag else "neo4j"
     try:
         if settings.use_mock_graph_rag:
             context = _load_mock_context(alert)
@@ -158,33 +183,28 @@ async def get_graph_rag_context(
                 timeout=settings.node3_query_timeout_ms / 1000,
             )
     except TimeoutError:
-        logger.warning(
-            "Graph-RAG %s lookup exceeded %d ms for %s; using safe fallback",
-            source,
-            settings.node3_query_timeout_ms,
-            alert.alert_id,
-        )
-        return build_safe_fallback_context(alert)
+        reason = f"{source} lookup exceeded {settings.node3_query_timeout_ms} ms"
     except Exception as exc:  # Retrieval must never take down the council.
-        logger.warning(
-            "Graph-RAG %s lookup failed for %s (%s: %s); using safe fallback",
-            source,
-            alert.alert_id,
-            type(exc).__name__,
-            exc,
+        logger.debug("Graph-RAG failure detail: %s", exc)
+        reason = f"{source} lookup failed ({type(exc).__name__}: {exc})"
+    else:
+        if context is not None:
+            return RagResult(context, source)
+        reason = (
+            f"{source} has no match for {alert.chamber_id}/"
+            f"{alert.suspected_subsystem}/{alert.anomaly_signature}"
         )
-        return build_safe_fallback_context(alert)
 
-    if context is None:
-        logger.warning(
-            "Graph-RAG %s has no match for %s/%s/%s; using safe fallback",
-            source,
-            alert.chamber_id,
-            alert.suspected_subsystem,
-            alert.anomaly_signature,
-        )
-        return build_safe_fallback_context(alert)
-    return context
+    reason = " ".join(reason.split())[:300]
+    logger.warning("Graph-RAG %s for %s; using safe fallback", reason, alert.alert_id)
+    return RagResult(build_safe_fallback_context(alert), "safe_fallback", reason)
+
+
+async def get_graph_rag_context(
+    alert: DriftAlert, settings: Settings | None = None
+) -> GraphRagContext:
+    """Return only the context. Always returns a usable one."""
+    return (await retrieve_graph_rag(alert, settings)).context
 
 
 async def close_neo4j_driver() -> None:

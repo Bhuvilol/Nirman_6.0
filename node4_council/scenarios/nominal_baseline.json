@@ -1,0 +1,51 @@
+{
+  "description": "Sample alert with verified context.",
+  "alert": {
+    "event_type": "DRIFT_ALERT",
+    "alert_id": "SCN-nominal_baseline",
+    "chamber_id": "Etch_Chamber_04",
+    "suspected_subsystem": "Throttle_Valve_B",
+    "anomaly_signature": "BACKING_PRESSURE_POSITIVE_DRIFT",
+    "drift_velocity_per_min": 2.45,
+    "time_to_threshold_sec": 222,
+    "confidence": 0.91,
+    "window_summary": {
+      "window_seconds": 60,
+      "sustained_drift_seconds": 6.4,
+      "latest_backing_pressure_mtorr": 42.8,
+      "critical_threshold_mtorr": 52.0
+    }
+  },
+  "rag_context": {
+    "chamber_id": "Etch_Chamber_04",
+    "suspected_subsystem": "Throttle_Valve_B",
+    "anomaly_signature": "BACKING_PRESSURE_POSITIVE_DRIFT",
+    "historical_root_cause": "Sub-micron polymer buildup on exhaust conductance surfaces causing localized vacuum drag.",
+    "oem_safety_bounds": {
+      "max_valve_adjustment_pct": -5.0,
+      "purge_flow_range_sccm": [
+        180.0,
+        250.0
+      ],
+      "max_purge_duration_sec": 120
+    },
+    "prior_resolution_summary": "Dynamic N2 purge at 220 sccm for 90s paired with a -3.5% throttle valve trim restored pressure without aborting batch.",
+    "graph_trace": [
+      "Etch_Chamber_04",
+      "Throttle_Valve_B",
+      "Incident_Log_2025_09",
+      "OEM_Manual_Sec_4.2"
+    ]
+  },
+  "expect": {
+    "operational_posture": "ELEVATED_DRIFT",
+    "recommended_action": "MITIGATE",
+    "execution_parameters": {
+      "target_valve_adjustment_pct": -3.5,
+      "purge_flow_sccm": 220,
+      "purge_duration_sec": 90
+    },
+    "clamped_fields": [],
+    "data_quality_flags": []
+  }
+}

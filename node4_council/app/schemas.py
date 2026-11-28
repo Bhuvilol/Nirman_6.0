@@ -8,6 +8,20 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 NonEmptyStr = Annotated[str, Field(min_length=1)]
 
+Urgency = Literal["URGENT_IMMINENT", "ELEVATED_DRIFT", "STABLE_WATCH"]
+DataConfidence = Literal["HIGH", "LOW"]
+OperationalPosture = Literal[
+    "URGENT_IMMINENT", "ELEVATED_DRIFT", "STABLE_WATCH", "LOW_CONFIDENCE_ADVISORY"
+]
+RecommendedAction = Literal["MITIGATE", "INVESTIGATE", "PREPARE_ABORT"]
+LimitSource = Literal["OEM", "SAFE_FALLBACK", "NODE4_HARD_LIMIT"]
+ParameterName = Literal[
+    "target_valve_adjustment_pct", "purge_flow_sccm", "purge_duration_sec"
+]
+TradeOffName = Literal["IN_SITU_MITIGATION", "IMMEDIATE_CHAMBER_ABORT", "INVESTIGATE_ONLY"]
+NodeMode = Literal["llm", "fallback", "deterministic"]
+RagSource = Literal["mock", "neo4j", "safe_fallback", "provided"]
+
 
 class WireModel(BaseModel):
     """Base for wire payloads.
@@ -65,6 +79,14 @@ class OemSafetyBounds(WireModel):
         return value
 
 
+class ProposedParameters(WireModel):
+    """Actuator values that have not yet passed the safety gate."""
+
+    target_valve_adjustment_pct: float
+    purge_flow_sccm: float
+    purge_duration_sec: int
+
+
 class GraphRagContext(WireModel):
     chamber_id: NonEmptyStr
     suspected_subsystem: NonEmptyStr
@@ -73,17 +95,12 @@ class GraphRagContext(WireModel):
     oem_safety_bounds: OemSafetyBounds
     prior_resolution_summary: NonEmptyStr
     graph_trace: list[NonEmptyStr] = Field(min_length=1)
+    # Optional structured values of the *successful* prior resolution. When Node 3
+    # supplies them they are used instead of parsing the free-text summary.
+    prior_resolution_parameters: ProposedParameters | None = None
 
 
 # --- Outbound: copilot recommendation ----------------------------------------
-
-
-class ProposedParameters(WireModel):
-    """Actuator proposal that has not yet passed the human-approval gate."""
-
-    target_valve_adjustment_pct: float
-    purge_flow_sccm: float
-    purge_duration_sec: int
 
 
 class ExecutionParameters(ProposedParameters):
@@ -100,6 +117,46 @@ class AgentConsensus(WireModel):
     safety_agent: NonEmptyStr
 
 
+class ClampedField(WireModel):
+    """One proposed value that the safety gate forced back inside its limit."""
+
+    field: ParameterName
+    proposed: float
+    clamped_to: float
+    limit_source: LimitSource
+    reason: NonEmptyStr
+
+
+class OperationalAssessment(WireModel):
+    operational_posture: OperationalPosture
+    urgency: Urgency
+    data_confidence: DataConfidence
+    recommended_action: RecommendedAction
+    reasons: list[NonEmptyStr]
+    data_quality_flags: list[NonEmptyStr]
+
+
+class TradeOffOption(WireModel):
+    option: TradeOffName
+    selected: bool
+    rationale: NonEmptyStr
+
+
+class NodeTrace(WireModel):
+    mode: NodeMode
+    duration_ms: float = Field(ge=0)
+    detail: str | None = None
+
+
+class TraceMetadata(WireModel):
+    run_id: NonEmptyStr
+    rag_source: RagSource
+    rag_ms: float = Field(ge=0)
+    council_ms: float = Field(ge=0)
+    total_ms: float = Field(ge=0)
+    nodes: dict[str, NodeTrace]
+
+
 class CopilotRecommendation(WireModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -113,3 +170,8 @@ class CopilotRecommendation(WireModel):
     graph_trace: list[NonEmptyStr] = Field(min_length=1)
     recommended_mitigation: NonEmptyStr
     execution_parameters: ExecutionParameters
+    # Additive fields: consumers of the original contract can ignore them.
+    operational_assessment: OperationalAssessment | None = None
+    clamped_fields: list[ClampedField] = Field(default_factory=list)
+    trade_off: list[TradeOffOption] = Field(default_factory=list)
+    trace_metadata: TraceMetadata | None = None

@@ -27,6 +27,7 @@ from app.graph_rag import (  # noqa: E402
     close_neo4j_driver,
     get_graph_rag_context,
 )
+from app.guardrails import resolve_effective_bounds  # noqa: E402
 from app.schemas import (  # noqa: E402
     CopilotRecommendation,
     DriftAlert,
@@ -34,8 +35,9 @@ from app.schemas import (  # noqa: E402
     OemSafetyBounds,
 )
 
-HTTP_BASE_URL = "http://127.0.0.1:8004"
-WS_URL = "ws://127.0.0.1:8004/ws/recommendations"
+PORT = get_settings().node4_port  # 8004 unless NODE4_PORT says otherwise.
+HTTP_BASE_URL = f"http://127.0.0.1:{PORT}"
+WS_URL = f"ws://127.0.0.1:{PORT}/ws/recommendations"
 ALERT_PATH = BASE_DIR / "mocks" / "sample_drift_alert.json"
 
 
@@ -80,7 +82,7 @@ async def run() -> None:
     alert_payload = json.loads(ALERT_PATH.read_text(encoding="utf-8"))
     alert = DriftAlert.model_validate(alert_payload)
     settings = get_settings()
-    # Covers a slow Graph-RAG lookup plus two LLM calls.
+    # Covers a slow Graph-RAG lookup plus two LLM calls queued back to back.
     deadline_sec = (
         settings.node3_query_timeout_ms + 2 * settings.ollama_timeout_ms
     ) / 1000 + 10
@@ -95,7 +97,10 @@ async def run() -> None:
         print(f"Health: {json.dumps(health)}")
 
         async with connect(WS_URL, proxy=None) as socket:
-            response = await client.post("/api/v1/trigger-council", json=alert_payload)
+            # force=true so a repeated run is not absorbed by the duplicate guard.
+            response = await client.post(
+                "/api/v1/trigger-council", params={"force": "true"}, json=alert_payload
+            )
             check(response.status_code == 200, f"HTTP {response.status_code}: {response.text}")
             streamed = await asyncio.wait_for(
                 receive_recommendation(socket, alert.alert_id), timeout=deadline_sec
@@ -110,17 +115,32 @@ async def run() -> None:
     params = streamed["execution_parameters"]
     check(params["requires_human_approval"] is True, "requires_human_approval must be true")
 
-    bounds = await resolve_expected_bounds(recommendation, alert, health["use_mock_graph_rag"])
-    valve_low, valve_high = sorted((0.0, bounds.max_valve_adjustment_pct))
-    flow_low, flow_high = bounds.purge_flow_range_sccm
+    assessment = recommendation.operational_assessment
+    check(assessment is not None, "operational_assessment is missing")
+    action = assessment.recommended_action
     valve = params["target_valve_adjustment_pct"]
     flow = params["purge_flow_sccm"]
     duration = params["purge_duration_sec"]
+    print(f"\nPosture: {assessment.operational_posture}, action: {action}")
 
+    if action != "MITIGATE":
+        check(
+            (valve, flow, duration) == (0, 0, 0),
+            f"{action} must not recommend any actuator change",
+        )
+        print("\nPASS: human approval is required and no actuator change is recommended")
+        return
+
+    supplied = await resolve_expected_bounds(recommendation, alert, health["use_mock_graph_rag"])
+    bounds = resolve_effective_bounds(supplied, settings, "OEM")
+    valve_low, valve_high = bounds.valve_range
     check(valve_low <= valve <= valve_high, f"valve trim {valve}% outside OEM bounds")
-    check(flow_low <= flow <= flow_high, f"purge flow {flow} sccm outside OEM bounds")
     check(
-        0 <= duration <= bounds.max_purge_duration_sec,
+        bounds.flow_low_sccm <= flow <= bounds.flow_high_sccm,
+        f"purge flow {flow} sccm outside OEM bounds",
+    )
+    check(
+        0 <= duration <= bounds.max_duration_sec,
         f"purge duration {duration} s outside OEM bounds",
     )
 

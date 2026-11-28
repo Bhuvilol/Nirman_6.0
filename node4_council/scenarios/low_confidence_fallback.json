@@ -1,0 +1,33 @@
+{
+  "description": "Weak detection and no Graph-RAG context.",
+  "alert": {
+    "event_type": "DRIFT_ALERT",
+    "alert_id": "SCN-low_confidence_fallback",
+    "chamber_id": "Etch_Chamber_04",
+    "suspected_subsystem": "Throttle_Valve_B",
+    "anomaly_signature": "BACKING_PRESSURE_POSITIVE_DRIFT",
+    "drift_velocity_per_min": 2.45,
+    "time_to_threshold_sec": 222,
+    "confidence": 0.42,
+    "window_summary": {
+      "window_seconds": 60,
+      "sustained_drift_seconds": 6.4,
+      "latest_backing_pressure_mtorr": 42.8,
+      "critical_threshold_mtorr": 52.0
+    }
+  },
+  "rag_context": null,
+  "expect": {
+    "operational_posture": "LOW_CONFIDENCE_ADVISORY",
+    "recommended_action": "INVESTIGATE",
+    "execution_parameters": {
+      "target_valve_adjustment_pct": 0,
+      "purge_flow_sccm": 0,
+      "purge_duration_sec": 0
+    },
+    "clamped_fields": [],
+    "data_quality_flags": [
+      "GRAPH_RAG_FALLBACK"
+    ]
+  }
+}
