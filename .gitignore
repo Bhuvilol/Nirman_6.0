@@ -42,3 +42,9 @@ Thumbs.db
 
 # Large raw datasets (>50MB excluded per Hacknation rules)
 data/complete_process_data.csv
+
+# Local large research inputs and generated exports
+/data/Day_*.nc
+/MODELOUTPUT/node2_enriched_dataset.csv.gz
+/MODELOUTPUT/node2_recalculated_anomalies.csv
+.~lock.*#
