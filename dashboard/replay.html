@@ -130,6 +130,18 @@ for (const event of data.alerts) {
     ? [event.council.disposition.replaceAll('_', ' '), event.council.peer_summary,
        event.council.diagnostic_next_step].filter(Boolean).join(' · ')
     : 'Pending';
+  const graph = event.wafer_graph_context;
+  if (graph) {
+    const details = document.createElement('details');
+    const heading = document.createElement('summary');
+    heading.textContent = 'Graph evidence';
+    const evidence = document.createElement('p');
+    evidence.textContent = graph.graph_trace.join(' → ') + ' · ' +
+      graph.oes_summaries.length + ' OES summaries · ' +
+      graph.etch_summaries.length + ' etch summaries · ' + graph.peers.length + ' peer links';
+    details.append(heading, evidence);
+    advisory.append(details);
+  }
 }
 document.querySelector('#reset').addEventListener('click', () => {
   domain = full;

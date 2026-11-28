@@ -22,6 +22,19 @@ Use `--all` to include every sustained chamber-drift run. Unmapped runs receive
 seconds between adjacent samples. The built-in demo mapping applies to wafer
 `Day_2024_08_01_Wafer_02` from 430 to 507 seconds.
 
+## Seed the demo knowledge graph independently
+
+With `NEO4J_PASSWORD` set, run:
+
+```sh
+python node3_graph/replay.py --seed-demo-only
+```
+
+The seed is repeatable and links the demo incident to its resolution with
+`RESOLVED_BY`. It also keeps the incident summary available to Node 4's
+existing Bolt reader. Replay includes the resolution ID in its graph trace.
+The seeded records are simulated and belong in a local demo database.
+
 ## Explore
 
 Open Neo4j Browser at <http://127.0.0.1:7474>. After replaying with `--all`,
@@ -48,7 +61,8 @@ MATCH observed = (:Wafer)-[:HAS_DRIFT_EVENT]->(:DriftEvent)-[:DEMO_MAPPED_TO]->(
 MATCH chamber = (:Chamber)-[:HAS_SUBSYSTEM]->(s)
 MATCH incident = (s)-[:HAS_INCIDENT]->(:Incident)
 MATCH rule = (s)-[:GOVERNED_BY]->(:OEMSpec)
-RETURN observed, chamber, incident, rule
+MATCH resolution = (s)-[:HAS_INCIDENT]->(:Incident)-[:RESOLVED_BY]->(:Resolution)
+RETURN observed, chamber, incident, rule, resolution
 ```
 
 The handoff includes model observations, retrieved provenance, and the LLM
@@ -99,3 +113,31 @@ peers at the same elapsed time after a detected RF turn-on. The early alert
 uses the low-power RF transition. The late alert uses the RF restart with
 Gas1Flow near 200 and low Gas5Flow. This is a signal-based comparison. Exact
 recipe phase and known-good status require separate run records.
+
+## Explore the wafer evidence graph
+
+Import the enriched Node 2 dataset with pandas installed and the Neo4j
+connection configured. Run this after the advisory handoff to include peer
+comparison links.
+
+```sh
+python node3_graph/import_evidence.py
+```
+
+Explore Wafer 08 in Neo4j Browser.
+
+```cypher
+MATCH (w:Wafer {id: 'Day_2024_07_02_Wafer_08'})
+MATCH run = (w)-[:HAS_PROCESS_RUN]->(:ProcessRun)
+  -[:HAS_SENSOR_PROFILE]->(:SensorProfile)-[:MEASURES_CHANNEL]->(c:SensorChannel)
+WHERE c.id IN ['Pressure', 'ForeLinePressure', 'SourceRFReflectedPower']
+OPTIONAL MATCH oes = (w)-[:HAS_OES_SUMMARY]->(:OesSummary)
+OPTIONAL MATCH etch = (w)-[:HAS_ETCH_MEASUREMENTS]->(:EtchMeasurementSummary)
+OPTIONAL MATCH peer = (w)-[:HAS_ANOMALY_EVENT]->(:AnomalyEvent)
+  -[:HAS_TELEMETRY_EVIDENCE]->(:TelemetryEvidence)-[:COMPARED_WITH]->(:Wafer)
+RETURN run, oes, etch, peer
+```
+
+Sensor profiles summarize run samples. OES and etch summaries attach to the
+wafer. Peer comparison edges carry readings at the matched RF transition.
+The graph keeps the original time series in its source files.

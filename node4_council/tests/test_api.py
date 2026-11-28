@@ -43,6 +43,7 @@ def test_unattributed_anomaly_is_advisory_only() -> None:
         "wafer_id": "wafer-demo",
         "status": "manual_review",
         "evidence_ref": "anomaly-demo-telemetry",
+        "graph_trace": ["wafer-demo", "anomaly-demo", "anomaly-demo-telemetry"],
         "signals": {"ForeLinePressure": {"before_mean": 80, "event_mean": 92}},
         "peer_reference": {
             "observed_regime": "RF turn-on",
@@ -58,6 +59,7 @@ def test_unattributed_anomaly_is_advisory_only() -> None:
         result = response.json()
         assert result["event_id"] == payload["event_id"]
         assert result["evidence_ref"] == payload["evidence_ref"]
+        assert result["graph_trace"] == payload["graph_trace"]
         assert result["disposition"] == "manual_review"
         assert result["requires_human_approval"] is True
         assert "ForeLinePressure" in result["peer_summary"]

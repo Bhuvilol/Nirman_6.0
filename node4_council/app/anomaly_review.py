@@ -29,6 +29,7 @@ class AnomalyReviewRequest(WireModel):
     evidence_ref: NonEmptyStr
     signals: dict[str, SignalSummary] = Field(min_length=1)
     peer_reference: PeerReference | None = None
+    graph_trace: list[NonEmptyStr] = Field(default_factory=list)
 
 
 class AnomalyReviewResponse(WireModel):
@@ -38,6 +39,7 @@ class AnomalyReviewResponse(WireModel):
     diagnostic_next_step: NonEmptyStr
     requires_human_approval: Literal[True] = True
     peer_summary: NonEmptyStr | None = None
+    graph_trace: list[NonEmptyStr] = Field(default_factory=list)
 
 
 @router.post("/api/v1/review-anomaly", response_model=AnomalyReviewResponse)
@@ -58,6 +60,7 @@ def review_anomaly(event: AnomalyReviewRequest) -> AnomalyReviewResponse:
         event_id=event.event_id,
         evidence_ref=event.evidence_ref,
         peer_summary=summary,
+        graph_trace=event.graph_trace,
         diagnostic_next_step=(
             "Confirm the recipe phase at the alert, then compare chamber and foreline "
             "pressure and RF feedback against the same phase on a known-good wafer. "

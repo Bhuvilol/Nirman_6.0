@@ -6,7 +6,9 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 import pandas as pd
-from neo4j import GraphDatabase
+from neo4j import Query
+
+from replay import connect_neo4j
 
 from peer_reference import compare
 
@@ -17,7 +19,21 @@ MATCH (e:AnomalyEvent {id: $event_id})
 MERGE (t:TelemetryEvidence {id: $id})
 SET t += $properties
 MERGE (e)-[:HAS_TELEMETRY_EVIDENCE]->(t)
+FOREACH (peer IN $peers |
+  MERGE (w:Wafer {id: peer.wafer_id})
+  MERGE (t)-[r:COMPARED_WITH]->(w)
+  SET r += peer.signals
+)
 RETURN t.id AS id
+"""
+RETRIEVE_CONTEXT = """
+MATCH (w:Wafer)-[:HAS_ANOMALY_EVENT]->(e:AnomalyEvent {id: $event_id})
+  -[:HAS_TELEMETRY_EVIDENCE]->(t:TelemetryEvidence {id: $evidence_ref})
+RETURN [w.id, e.id, t.id] AS graph_trace,
+       [(w)-[:HAS_PROCESS_RUN]->(p:ProcessRun) | p {.*}] AS process_runs,
+       [(w)-[:HAS_OES_SUMMARY]->(o:OesSummary) | o {.*}] AS oes_summaries,
+       [(w)-[:HAS_ETCH_MEASUREMENTS]->(m:EtchMeasurementSummary) | m {.*}] AS etch_summaries,
+       [(t)-[r:COMPARED_WITH]->(p:Wafer) | {wafer_id: p.id, signals: properties(r)}] AS peers
 """
 
 
@@ -51,10 +67,9 @@ def main():
     args = parser.parse_args()
     events = [json.loads(line) for line in args.handoff.read_text().splitlines()]
     telemetry = pd.read_csv(args.telemetry, usecols=["wafer_id", "time_sec", *SENSORS])
-    uri = os.getenv("NODE3_NEO4J_URI", "bolt://127.0.0.1:7687")
+    database = os.getenv("NEO4J_DATABASE", "neo4j")
     results = []
-    with GraphDatabase.driver(uri, auth=(os.getenv("NEO4J_USER", "neo4j"),
-                                         os.environ["NEO4J_PASSWORD"])) as driver:
+    with connect_neo4j(os.environ["NEO4J_PASSWORD"]) as driver:
         for event in events:
             detail = enrich(event, telemetry, args.telemetry)
             event_id = event["event_id"]
@@ -65,17 +80,23 @@ def main():
                 "peer_reference": json.dumps(detail["peer_reference"], allow_nan=False)
                 if detail["peer_reference"] else None,
             }
+            peers = [{"wafer_id": wafer, "signals": signals}
+                     for wafer, signals in (detail["peer_reference"] or {}).get("peer_samples", {}).items()]
             records, _, _ = driver.execute_query(
                 STORE, event_id=event_id, id=evidence_ref, properties=properties,
-                database_=os.getenv("NEO4J_DATABASE", "neo4j"),
+                peers=peers, database_=database,
             )
             if len(records) != 1:
                 raise ValueError(f"Expected one Neo4j event matching {event_id}")
+            with driver.session(database=database) as session:
+                context_record = session.run(Query(RETRIEVE_CONTEXT, timeout=1.5),
+                                             event_id=event_id, evidence_ref=evidence_ref).single(strict=True)
+                context = context_record.data()
             request = Request(
                 args.council_url.rstrip("/") + "/api/v1/review-anomaly",
                 json.dumps({"event_id": event_id, "wafer_id": event["model_evidence"]["wafer_id"],
                             "status": event["status"], "evidence_ref": evidence_ref,
-                            "signals": detail["signals"],
+                            "signals": detail["signals"], "graph_trace": context["graph_trace"],
                             "peer_reference": detail["peer_reference"]}, allow_nan=False).encode(),
                 {"Content-Type": "application/json"},
             )
@@ -83,7 +104,8 @@ def main():
                 advisory = json.load(response)
             if advisory["event_id"] != event_id or advisory["evidence_ref"] != evidence_ref:
                 raise ValueError(f"Node 4 response mismatched {event_id}")
-            results.append(event | {"telemetry_evidence": detail, "council": advisory})
+            results.append(event | {"telemetry_evidence": detail, "wafer_graph_context": context,
+                                    "council": advisory})
     args.output.write_text("".join(json.dumps(record) + "\n" for record in results))
 
 

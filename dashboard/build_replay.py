@@ -27,7 +27,8 @@ def main():
         event = record["model_evidence"]
         if event["wafer_id"] == wafer:
             alerts.append({**event, "status": record["status"], "reason": record.get("reason", ""),
-                           "council": record.get("council")})
+                           "council": record.get("council"),
+                           "wafer_graph_context": record.get("wafer_graph_context")})
     if len(alerts) != len(expected) or {event["alert_started_sec"] for event in alerts} != expected:
         parser.error("handoff events do not match the score CSV alert markers")
     alerts.sort(key=lambda event: event["alert_started_sec"])

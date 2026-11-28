@@ -44,6 +44,7 @@ def main():
 
     handoff = args.output / "node3.jsonl"
     reviewed = args.output / "node4.jsonl"
+    run("node3_graph/import_evidence.py", "--dataset", args.telemetry)
     run("node3_graph/replay.py", "--anomaly-alerts", "--csv", scores_csv, "--output", handoff)
     run("node3_graph/review_handoff.py", "--handoff", handoff, "--telemetry", args.telemetry,
         "--output", reviewed, "--council-url", args.council_url)
