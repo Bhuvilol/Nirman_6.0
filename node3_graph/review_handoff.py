@@ -63,12 +63,13 @@ def main():
     parser.add_argument("--handoff", type=Path, required=True)
     parser.add_argument("--telemetry", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--requests", type=Path, help="Save the exact Node 4 request bodies")
     parser.add_argument("--council-url", default="http://127.0.0.1:8004")
     args = parser.parse_args()
     events = [json.loads(line) for line in args.handoff.read_text().splitlines()]
     telemetry = pd.read_csv(args.telemetry, usecols=["wafer_id", "time_sec", *SENSORS])
     database = os.getenv("NEO4J_DATABASE", "neo4j")
-    results = []
+    results, requests = [], []
     with connect_neo4j(os.environ["NEO4J_PASSWORD"]) as driver:
         for event in events:
             detail = enrich(event, telemetry, args.telemetry)
@@ -92,12 +93,16 @@ def main():
                 context_record = session.run(Query(RETRIEVE_CONTEXT, timeout=1.5),
                                              event_id=event_id, evidence_ref=evidence_ref).single(strict=True)
                 context = context_record.data()
+            payload = {
+                "event_id": event_id, "wafer_id": event["model_evidence"]["wafer_id"],
+                "status": event["status"], "evidence_ref": evidence_ref,
+                "signals": detail["signals"], "graph_trace": context["graph_trace"],
+                "peer_reference": detail["peer_reference"],
+            }
+            requests.append(payload)
             request = Request(
                 args.council_url.rstrip("/") + "/api/v1/review-anomaly",
-                json.dumps({"event_id": event_id, "wafer_id": event["model_evidence"]["wafer_id"],
-                            "status": event["status"], "evidence_ref": evidence_ref,
-                            "signals": detail["signals"], "graph_trace": context["graph_trace"],
-                            "peer_reference": detail["peer_reference"]}, allow_nan=False).encode(),
+                json.dumps(payload, allow_nan=False).encode(),
                 {"Content-Type": "application/json"},
             )
             with urlopen(request, timeout=15) as response:
@@ -107,6 +112,8 @@ def main():
             results.append(event | {"telemetry_evidence": detail, "wafer_graph_context": context,
                                     "council": advisory})
     args.output.write_text("".join(json.dumps(record) + "\n" for record in results))
+    if args.requests is not None:
+        args.requests.write_text("".join(json.dumps(payload) + "\n" for payload in requests))
 
 
 if __name__ == "__main__":

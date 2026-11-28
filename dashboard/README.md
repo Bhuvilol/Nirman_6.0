@@ -1,30 +1,42 @@
 # NanoShield local replay demo
 
-Start Neo4j with Bolt available and start Node 4 from the repository root.
-Use a local Neo4j database for the demo.
+Use the training dataset prepared in [the Node 2 runbook](../node2_kaggle/README.md).
+Start a demo Neo4j instance with Bolt available and set `NEO4J_PASSWORD`.
+The default Bolt URL is `bolt://127.0.0.1:7687`. Override it with
+`NODE3_NEO4J_URI` when needed.
+
+From the repository root, install the dependencies and run the demo.
 
 ```sh
 python -m pip install -r node4_council/requirements.txt pandas scikit-learn joblib
-python -m uvicorn app.main:app --app-dir node4_council --host 127.0.0.1 --port 8004
+python dashboard/run_demo.py --output node2_kaggle/results/automatic
 ```
 
-In a second terminal, set `NEO4J_PASSWORD`. Use the same Python environment
-and the training dataset prepared in [the Node 2 runbook](../node2_kaggle/README.md).
+The command fits the baseline if a saved model is absent, imports the wafer
+evidence graph, and starts and stops a local Node 4 advisory service. Provide
+`--council-url http://127.0.0.1:8004` to target an already running Node 4
+instead. Use `--model` to select a trusted baseline Joblib artifact.
+
+Open `node2_kaggle/results/automatic/dashboard.html`. Select an alert time to
+zoom into it. Expand **Graph evidence** to see the event trace and counts of
+the records retrieved from Neo4j.
+
+## Handoff to Node 4
+
+`node4_requests.jsonl` contains the exact request bodies sent to the Node 4
+advisory endpoint. `node4.jsonl` pairs each response with its graph context.
+With the advisory route deployed on the target Node 4, replay the saved
+requests from the repository root.
 
 ```sh
-python node2_kaggle/train.py refit --model baseline --output node2_kaggle/results/demo
-python dashboard/run_demo.py \
-  --model node2_kaggle/results/demo/node2_baseline.joblib \
-  --output node2_kaggle/results/demo
+while IFS= read -r request; do
+  curl --fail-with-body --silent --show-error \
+    -H 'Content-Type: application/json' --data-binary "$request" \
+    http://127.0.0.1:8004/api/v1/review-anomaly || break
+  printf '\n'
+done < node2_kaggle/results/automatic/node4_requests.jsonl
 ```
 
-Open `node2_kaggle/results/demo/dashboard.html` in a browser. The page uses
-recorded telemetry and a provisional demo threshold. Select an alert time to
-zoom into that event. The table displays the Node 4 advisory and peer evidence.
-The route returns a manual-review disposition for unattributed events.
-
-The command imports the wafer evidence graph before replaying the two alerts.
-Expand **Graph evidence** to see the event trace and counts of the OES,
-metrology, and peer records retrieved from Neo4j. The OES and etch summaries
-describe the wafer as a whole. Exact time alignment and confirmed equipment
-attribution need verified run records.
+This is recorded telemetry with a provisional threshold. Both demo alerts
+route to manual review. An equipment-specific council run requires verified
+equipment attribution and the applicable OEM limits.
