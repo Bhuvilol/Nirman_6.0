@@ -1,0 +1,94 @@
+{
+  "event_type": "COPILOT_RECOMMENDATION",
+  "alert_id": "ALT-20261121-002",
+  "chamber_id": "Etch_Chamber_04",
+  "fault_location": "Throttle_Valve_B",
+  "root_cause": "Sub-micron polymer buildup on exhaust conductance surfaces causing localized vacuum drag.",
+  "time_to_threshold_sec": 222,
+  "agent_consensus": {
+    "yield_agent": "HIGH scrap risk. Backing pressure is 42.8 mTorr, 9.2 mTorr below the 52 mTorr limit, drifting at 2.45 mTorr/min with 222 s to threshold (detection confidence 42%). Crossing it puts in-process wafers at risk of contamination and batch scrap. Root cause: Sub-micron polymer buildup on exhaust conductance surfaces causing localized vacuum drag. Data confidence is LOW, so treat this assessment as advisory.",
+    "throughput_agent": "Prefer an in-situ correction over a full chamber abort to protect uptime. Prior resolution: Dynamic N2 purge at 220 sccm for 90s paired with a -3.5% throttle valve trim restored pressure without aborting batch. The 90 s purge fits inside the 222 s time-to-threshold window. Proposed for safety review: valve trim -3.5%, N2 purge 220 sccm for 90 s.",
+    "safety_agent": "Verdict: INVESTIGATE, no actuator change because alert confidence 42% is below 70%. All proposed values are within the OEM limits. Envelope (OEM): valve trim [-5, 0]%, purge flow [180, 250] sccm, purge duration <= 120 s. Withheld proposal: valve trim -3.5%, N2 purge 220 sccm for 90 s. Human approval is mandatory before any execution."
+  },
+  "graph_trace": [
+    "Etch_Chamber_04",
+    "Throttle_Valve_B",
+    "Incident_Log_2025_09",
+    "OEM_Manual_Sec_4.2"
+  ],
+  "recommended_mitigation": "Advisory only, no actuator change recommended on Etch_Chamber_04 / Throttle_Valve_B because alert confidence 42% is below 70%. Verify the sensor readings and root cause, monitor backing pressure against the 52 mTorr limit, and re-run the council.",
+  "execution_parameters": {
+    "target_valve_adjustment_pct": 0.0,
+    "purge_flow_sccm": 0.0,
+    "purge_duration_sec": 0,
+    "requires_human_approval": true
+  },
+  "operational_assessment": {
+    "operational_posture": "LOW_CONFIDENCE_ADVISORY",
+    "urgency": "ELEVATED_DRIFT",
+    "data_confidence": "LOW",
+    "recommended_action": "INVESTIGATE",
+    "reasons": [
+      "222 s to threshold",
+      "alert confidence 42% is below 70%"
+    ],
+    "data_quality_flags": []
+  },
+  "clamped_fields": [],
+  "trade_off": [
+    {
+      "option": "IN_SITU_MITIGATION",
+      "selected": false,
+      "rationale": "Withheld because alert confidence 42% is below 70%."
+    },
+    {
+      "option": "IMMEDIATE_CHAMBER_ABORT",
+      "selected": false,
+      "rationale": "Not selected: 222 s remain and the data is not reliable enough to justify interrupting the batch. No downtime or scrap cost data is available to quantify the trade-off."
+    },
+    {
+      "option": "INVESTIGATE_ONLY",
+      "selected": true,
+      "rationale": "Selected because alert confidence 42% is below 70%. Verify the readings and root cause, then re-run the council."
+    }
+  ],
+  "trace_metadata": {
+    "run_id": "eea6f4111e77463e84184046927d9f03",
+    "rag_source": "mock",
+    "rag_ms": 0.03,
+    "council_ms": 1.34,
+    "total_ms": 1.37,
+    "nodes": {
+      "fetch_rag_node": {
+        "mode": "deterministic",
+        "duration_ms": 0.03,
+        "detail": "mock"
+      },
+      "orchestrator_node": {
+        "mode": "deterministic",
+        "duration_ms": 0.01,
+        "detail": "LOW_CONFIDENCE_ADVISORY / INVESTIGATE"
+      },
+      "throughput_agent_node": {
+        "mode": "deterministic",
+        "duration_ms": 0.03,
+        "detail": "LLM_PROVIDER=mock"
+      },
+      "yield_agent_node": {
+        "mode": "deterministic",
+        "duration_ms": 0.0,
+        "detail": "LLM_PROVIDER=mock"
+      },
+      "safety_agent_node": {
+        "mode": "deterministic",
+        "duration_ms": 0.01,
+        "detail": null
+      },
+      "synthesizer_node": {
+        "mode": "deterministic",
+        "duration_ms": 0.01,
+        "detail": null
+      }
+    }
+  }
+}

@@ -5,21 +5,26 @@ Run from the ``node4_council`` directory with ``python -m app.main``.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from urllib.parse import quote
 
 import uvicorn
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app import __version__
+from app.audit import AuditLog
 from app.config import get_settings
-from app.council_graph import get_council_graph, run_council
+from app.council_graph import get_council_graph
 from app.graph_rag import close_neo4j_driver
+from app.llm import warm_up
+from app.orchestrator import CouncilOrchestrator
 from app.schemas import CopilotRecommendation, DriftAlert
 from app.ws_manager import ConnectionManager
 
@@ -30,6 +35,22 @@ logging.basicConfig(
 )
 logger = logging.getLogger("node4")
 manager = ConnectionManager()
+
+
+async def publish(recommendation: CopilotRecommendation) -> None:
+    delivered = await manager.broadcast(recommendation.model_dump_json())
+    logger.info(
+        "Recommendation for %s broadcast to %d subscriber(s)",
+        recommendation.alert_id,
+        delivered,
+    )
+
+
+orchestrator = CouncilOrchestrator(
+    settings,
+    publish,
+    AuditLog(settings.audit_log_path) if settings.audit_log_enabled else None,
+)
 
 
 class HealthStatus(BaseModel):
@@ -49,9 +70,17 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         settings.use_mock_graph_rag,
         settings.llm_provider,
     )
+    warmup = (
+        asyncio.create_task(warm_up(settings))
+        if settings.llm_provider == "ollama" and settings.ollama_warmup
+        else None
+    )
     try:
         yield
     finally:
+        if warmup:
+            warmup.cancel()
+        await orchestrator.close()
         await manager.close_all()
         await close_neo4j_driver()
 
@@ -68,6 +97,7 @@ app.add_middleware(
     allow_credentials="*" not in settings.cors_allow_origins,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Council-Status", "X-Council-Active-Alert-Id"],
 )
 
 
@@ -109,20 +139,26 @@ async def recommendations_stream(websocket: WebSocket) -> None:
 
 
 @app.post("/api/v1/trigger-council", response_model=CopilotRecommendation)
-async def trigger_council(alert: DriftAlert) -> CopilotRecommendation:
-    """Run the council, broadcast the recommendation and return it."""
+async def trigger_council(
+    alert: DriftAlert, response: Response, force: bool = False
+) -> CopilotRecommendation:
+    """Run the council, broadcast the recommendation and return it.
+
+    A repeated alert, or one that adds nothing to an active condition, returns the
+    existing recommendation without re-running or re-broadcasting. The
+    ``X-Council-Status`` header says which happened. ``force=true`` bypasses this.
+    """
     logger.info(
         "Council triggered by %s (%s / %s)",
         alert.alert_id,
         alert.chamber_id,
         alert.suspected_subsystem,
     )
-    recommendation = await run_council(alert)
-    delivered = await manager.broadcast(recommendation.model_dump_json())
-    logger.info(
-        "Recommendation for %s broadcast to %d subscriber(s)", alert.alert_id, delivered
-    )
-    return recommendation
+    outcome = await orchestrator.handle(alert, force=force)
+    response.headers["X-Council-Status"] = outcome.status
+    # Percent-encoded because HTTP headers cannot carry arbitrary text.
+    response.headers["X-Council-Active-Alert-Id"] = quote(outcome.active_alert_id, safe=":")
+    return outcome.recommendation
 
 
 def main() -> None:

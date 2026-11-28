@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from dataclasses import dataclass
 from functools import lru_cache
@@ -37,6 +38,19 @@ class Settings:
     ollama_base_url: str
     ollama_model: str
     ollama_timeout_ms: int
+    ollama_warmup: bool
+    urgent_time_to_threshold_sec: int
+    elevated_time_to_threshold_sec: int
+    urgent_drift_per_min: float
+    elevated_drift_per_min: float
+    min_alert_confidence: float
+    hard_max_valve_adjustment_pct: float
+    hard_purge_flow_min_sccm: float
+    hard_purge_flow_max_sccm: float
+    hard_max_purge_duration_sec: int
+    duplicate_window_sec: int
+    audit_log_enabled: bool
+    audit_log_path: Path
 
 
 def _env_str(name: str, default: str) -> str:
@@ -68,6 +82,26 @@ def _env_positive_int(name: str, default: int) -> int:
     return value
 
 
+def _env_non_negative_float(name: str, default: float) -> float:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return float(default)
+    try:
+        value = float(raw)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be a number, got {raw!r}") from exc
+    if not math.isfinite(value) or value < 0:
+        raise ValueError(f"{name} must be a finite number >= 0, got {raw!r}")
+    return value
+
+
+def _env_non_negative_int(name: str, default: int) -> int:
+    value = _env_non_negative_float(name, default)
+    if not value.is_integer():
+        raise ValueError(f"{name} must be a whole number, got {value}")
+    return int(value)
+
+
 def _env_llm_provider() -> LLMProvider:
     raw = _env_str("LLM_PROVIDER", "mock").lower()
     if raw == "mock":
@@ -91,7 +125,11 @@ def load_settings() -> Settings:
         if origin.strip()
     )
 
-    return Settings(
+    audit_path = Path(_env_str("AUDIT_LOG_PATH", "runs/council_audit.jsonl"))
+    if not audit_path.is_absolute():
+        audit_path = BASE_DIR / audit_path
+
+    settings = Settings(
         node4_host=_env_str("NODE4_HOST", "0.0.0.0"),
         node4_port=_env_positive_int("NODE4_PORT", 8004),
         cors_allow_origins=origins or ("*",),
@@ -105,8 +143,32 @@ def load_settings() -> Settings:
         llm_provider=_env_llm_provider(),
         ollama_base_url=_env_str("OLLAMA_BASE_URL", "http://127.0.0.1:11434"),
         ollama_model=_env_str("OLLAMA_MODEL", "qwen3:8b"),
-        ollama_timeout_ms=_env_positive_int("OLLAMA_TIMEOUT_MS", 15000),
+        ollama_timeout_ms=_env_positive_int("OLLAMA_TIMEOUT_MS", 25000),
+        ollama_warmup=_env_bool("OLLAMA_WARMUP", True),
+        urgent_time_to_threshold_sec=_env_non_negative_int("URGENT_TIME_TO_THRESHOLD_SEC", 120),
+        elevated_time_to_threshold_sec=_env_non_negative_int(
+            "ELEVATED_TIME_TO_THRESHOLD_SEC", 900
+        ),
+        urgent_drift_per_min=_env_non_negative_float("URGENT_DRIFT_PER_MIN", 5.0),
+        elevated_drift_per_min=_env_non_negative_float("ELEVATED_DRIFT_PER_MIN", 1.0),
+        min_alert_confidence=_env_non_negative_float("MIN_ALERT_CONFIDENCE", 0.70),
+        hard_max_valve_adjustment_pct=_env_non_negative_float(
+            "HARD_MAX_VALVE_ADJUSTMENT_PCT", 6.0
+        ),
+        hard_purge_flow_min_sccm=_env_non_negative_float("HARD_PURGE_FLOW_MIN_SCCM", 150.0),
+        hard_purge_flow_max_sccm=_env_non_negative_float("HARD_PURGE_FLOW_MAX_SCCM", 300.0),
+        hard_max_purge_duration_sec=_env_non_negative_int("HARD_MAX_PURGE_DURATION_SEC", 180),
+        duplicate_window_sec=_env_non_negative_int("DUPLICATE_WINDOW_SEC", 60),
+        audit_log_enabled=_env_bool("AUDIT_LOG_ENABLED", True),
+        audit_log_path=audit_path,
     )
+    if settings.hard_purge_flow_min_sccm > settings.hard_purge_flow_max_sccm:
+        raise ValueError("HARD_PURGE_FLOW_MIN_SCCM must not exceed HARD_PURGE_FLOW_MAX_SCCM")
+    if settings.urgent_time_to_threshold_sec > settings.elevated_time_to_threshold_sec:
+        raise ValueError(
+            "URGENT_TIME_TO_THRESHOLD_SEC must not exceed ELEVATED_TIME_TO_THRESHOLD_SEC"
+        )
+    return settings
 
 
 @lru_cache(maxsize=1)
