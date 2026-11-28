@@ -36,8 +36,11 @@ def main():
         kernel.mkdir(parents=True, exist_ok=True)
         notebook = json.loads((ROOT / "train_fold.ipynb").read_text())
         cell = notebook["cells"][1]
+        train_script = (ROOT / "train.py").read_text(encoding="utf-8")
         cell["source"] = [
-            f"FOLD = {fold}\n" if line.startswith("FOLD =") else line for line in cell["source"]
+            f"FOLD = {fold}\n" if line.startswith("FOLD =") else
+            f"TRAIN_SCRIPT = {train_script!r}\n" if line.startswith("TRAIN_SCRIPT =") else line
+            for line in cell["source"]
         ]
         write_json(kernel / "train.ipynb", notebook)
         write_json(kernel / "kernel-metadata.json", {
