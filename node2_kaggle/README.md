@@ -10,6 +10,9 @@ measurements are available as context columns.
 The large compressed dataset and daily OES inputs are distributed separately
 from Git. Copy an existing `node2_enriched_dataset.csv.gz` into this folder,
 or put the daily OES NetCDF files in `data/` and rebuild from the repository root.
+The fold runner also accepts an uncompressed `node2_enriched_dataset.csv` from
+the shared Kaggle dataset. `kaggle_setup.py` embeds the current `train.py` in
+each fold notebook, so training does not depend on the dataset's bundled script version.
 
 ```sh
 python -m pip install netCDF4 pandas scikit-learn

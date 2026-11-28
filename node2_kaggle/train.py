@@ -30,7 +30,17 @@ def main():
     columns = KEYS + manifest["candidate"]
     if args.mode == "combine":
         columns = KEYS
-    rows = pd.read_csv(args.input / "node2_enriched_dataset.csv.gz", usecols=columns)
+    dataset_path = next(
+        (args.input / name for name in (
+            "node2_enriched_dataset.csv.gz", "node2_enriched_dataset.csv"
+        ) if (args.input / name).is_file()),
+        None,
+    )
+    if dataset_path is None:
+        raise FileNotFoundError(
+            f"No node2_enriched_dataset.csv or .csv.gz found in {args.input}"
+        )
+    rows = pd.read_csv(dataset_path, usecols=columns)
     rows = rows.merge(assignments, on="wafer_id", how="left", validate="many_to_one")
     if rows["fold"].isna().any():
         raise ValueError("Fold manifest does not cover all dataset wafers")
