@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NanoShield | Anomaly replay</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101725; color: #f2f6fc; }
+  body { margin: 0; }
+  main { max-width: 1100px; margin: auto; padding: clamp(18px, 5vw, 52px); }
+  header, .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { margin: 0; font-size: clamp(1.8rem, 4vw, 3rem); }
+  h2 { margin: 0; font-size: 1.2rem; }
+  p { color: #b7c6da; }
+  .panel { background: #192437; border: 1px solid #354561; border-radius: 16px; padding: clamp(14px, 3vw, 26px); margin-top: 22px; }
+  canvas { width: 100%; height: 320px; display: block; }
+  button { font: inherit; color: inherit; background: #243550; border: 1px solid #536987; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+  button:focus-visible { outline: 2px solid #7fe5de; outline-offset: 3px; }
+  .threshold, .status { color: #ffcc79; }
+  .table-wrap { overflow: auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; text-align: left; }
+  th, td { padding: 12px 10px; border-bottom: 1px solid #354561; vertical-align: top; }
+  th { color: #b7c6da; font-weight: 500; }
+  #cursor { min-height: 1.5em; margin-bottom: 0; font-variant-numeric: tabular-nums; }
+</style>
+<main>
+  <header>
+    <div><h1>NanoShield anomaly replay</h1><p id="wafer"></p></div>
+    <span>Baseline model · Recorded telemetry</span>
+  </header>
+  <section class="panel">
+    <div class="toolbar">
+      <h2>Anomaly score</h2>
+      <div><span class="threshold" id="threshold"></span> <button id="reset">Full timeline</button></div>
+    </div>
+    <canvas id="chart" role="img" aria-label="Anomaly score over process time, with the threshold and alert markers"></canvas>
+    <p id="cursor"></p>
+  </section>
+  <section class="panel">
+    <h2>Node 3 handoff</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Alert time</th><th scope="col">Peak score</th><th scope="col">Status</th><th scope="col">Reason</th><th scope="col">Node 4 response</th></tr></thead>
+      <tbody id="alerts"></tbody>
+    </table></div>
+  </section>
+</main>
+<script id="replay-data" type="application/json">__REPLAY_DATA__</script>
+<script>
+const data = JSON.parse(document.querySelector('#replay-data').textContent);
+const canvas = document.querySelector('#chart');
+const cursor = document.querySelector('#cursor');
+const ctx = canvas.getContext('2d');
+const full = [data.points[0][0], data.points.at(-1)[0]];
+let domain = full;
+let dimensions;
+
+document.querySelector('#wafer').textContent = data.wafer;
+document.querySelector('#threshold').textContent = 'Demo threshold ' + data.threshold.toFixed(6);
+
+function draw() {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
+  ctx.scale(scale, scale);
+  const left = 50, top = 14, right = width - 20, bottom = height - 46;
+  const points = data.points.filter(([time]) => time >= domain[0] && time <= domain[1]);
+  const low = Math.floor(Math.min(data.threshold, ...points.map(point => point[1])) * 10) / 10;
+  const high = Math.ceil(Math.max(data.threshold + 0.01, ...points.map(point => point[1])) * 10) / 10;
+  const x = time => left + (time - domain[0]) / (domain[1] - domain[0]) * (right - left);
+  const y = score => bottom - (score - low) / (high - low) * (bottom - top);
+  dimensions = {left, right, points};
+
+  function line(x1, y1, x2, y2, color, dashed = false) {
+    ctx.beginPath();
+    ctx.setLineDash(dashed ? [5, 5] : []);
+    ctx.strokeStyle = color;
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.font = '13px system-ui';
+  ctx.fillStyle = '#b7c6da';
+  for (let i = 0; i <= 4; i++) {
+    const score = low + (high - low) * i / 4;
+    const time = domain[0] + (domain[1] - domain[0]) * i / 4;
+    line(left, y(score), right, y(score), '#354561');
+    ctx.textAlign = 'right';
+    ctx.fillText(score.toFixed(2), left - 8, y(score) + 4);
+    ctx.textAlign = i === 0 ? 'left' : i === 4 ? 'right' : 'center';
+    ctx.fillText(time.toFixed(0), x(time), bottom + 20);
+  }
+  ctx.textAlign = 'center';
+  ctx.fillText('Process time (seconds)', (left + right) / 2, height - 4);
+  line(left, y(data.threshold), right, y(data.threshold), '#ffcc79', true);
+  ctx.beginPath();
+  ctx.strokeStyle = '#7fe5de';
+  points.forEach(([time, score], i) => {
+    if (!i || time - points[i - 1][0] > 0.5) ctx.moveTo(x(time), y(score));
+    else ctx.lineTo(x(time), y(score));
+  });
+  ctx.stroke();
+  for (const event of data.alerts) {
+    const time = event.alert_started_sec;
+    if (time >= domain[0] && time <= domain[1]) {
+      line(x(time), top, x(time), bottom, '#ffcc79');
+    }
+  }
+}
+
+for (const event of data.alerts) {
+  const row = document.querySelector('#alerts').insertRow();
+  const button = document.createElement('button');
+  button.textContent = event.alert_started_sec.toFixed(2) + ' s';
+  button.addEventListener('click', () => {
+    domain = [Math.max(full[0], event.start_sec - 10), Math.min(full[1], event.end_sec + 10)];
+    cursor.textContent = 'Alert at ' + button.textContent;
+    draw();
+  });
+  row.insertCell().append(button);
+  row.insertCell().textContent = event.peak_anomaly_score.toFixed(4);
+  const status = row.insertCell();
+  status.className = 'status';
+  status.textContent = event.status.replaceAll('_', ' ');
+  row.insertCell().textContent = event.reason;
+  const advisory = row.insertCell();
+  advisory.textContent = event.council
+    ? [event.council.disposition.replaceAll('_', ' '), event.council.peer_summary,
+       event.council.diagnostic_next_step].filter(Boolean).join(' · ')
+    : 'Pending';
+  const graph = event.wafer_graph_context;
+  if (graph) {
+    const details = document.createElement('details');
+    const heading = document.createElement('summary');
+    heading.textContent = 'Graph evidence';
+    const evidence = document.createElement('p');
+    evidence.textContent = graph.graph_trace.join(' → ') + ' · ' +
+      graph.oes_summaries.length + ' OES summaries · ' +
+      graph.etch_summaries.length + ' etch summaries · ' + graph.peers.length + ' peer links';
+    details.append(heading, evidence);
+    advisory.append(details);
+  }
+}
+document.querySelector('#reset').addEventListener('click', () => {
+  domain = full;
+  cursor.textContent = '';
+  draw();
+});
+canvas.addEventListener('pointermove', event => {
+  const { left, right, points } = dimensions;
+  const relative = (event.offsetX - left) / (right - left);
+  if (relative < 0 || relative > 1 || !points.length) return;
+  const time = domain[0] + relative * (domain[1] - domain[0]);
+  const nearest = points.reduce((best, point) => Math.abs(point[0] - time) < Math.abs(best[0] - time) ? point : best);
+  cursor.textContent = nearest[0].toFixed(2) + ' s · Score ' + nearest[1].toFixed(4);
+});
+new ResizeObserver(draw).observe(canvas);
+draw();
+</script>
+</html>
