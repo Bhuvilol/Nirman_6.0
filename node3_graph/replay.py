@@ -22,6 +22,12 @@ MERGE (e:DriftEvent {id: $event_id})
 SET e += $properties
 MERGE (w)-[:HAS_DRIFT_EVENT]->(e)
 """
+RECORD_ANOMALY = """
+MERGE (w:Wafer {id: $wafer_id})
+MERGE (e:AnomalyEvent {id: $event_id})
+SET e += $properties
+MERGE (w)-[:HAS_ANOMALY_EVENT]->(e)
+"""
 SEED_DEMO = """
 MATCH (e:DriftEvent {id: $event_id})
 MERGE (c:Chamber {id: $chamber_id})
@@ -143,16 +149,54 @@ def assess(event, evidence):
     return result
 
 
+def anomaly_events(path):
+    """Summarize the sustained alerts already marked by Node 2."""
+    with path.open(newline="", encoding="utf-8-sig") as source:
+        rows = sorted(csv.DictReader(source), key=lambda r: (r["wafer_id"], float(r["time_sec"])))
+    for wafer, group in groupby(rows, key=lambda row: row["wafer_id"]):
+        run = []
+        for row in group:
+            above = row["above_threshold"].lower() == "true"
+            if run and (not above or not 0 < float(row["time_sec"]) - float(run[-1]["time_sec"]) <= 0.5):
+                yield from summarize_anomaly(wafer, run)
+                run = []
+            if above:
+                run.append(row)
+        if run:
+            yield from summarize_anomaly(wafer, run)
+
+
+def summarize_anomaly(wafer, run):
+    alert_times = [float(row["time_sec"]) for row in run if row["alert_started"].lower() == "true"]
+    if not alert_times:
+        return
+    if len(alert_times) != 1:
+        raise ValueError(f"Expected one alert marker per sustained interval for {wafer}")
+    start, end = float(run[0]["time_sec"]), float(run[-1]["time_sec"])
+    key = json.dumps([wafer, start, end], separators=(",", ":"))
+    yield {
+        "event_id": "anomaly-" + hashlib.sha256(key.encode()).hexdigest()[:20],
+        "wafer_id": wafer, "start_sec": start, "end_sec": end,
+        "alert_started_sec": alert_times[0], "samples": len(run),
+        "peak_anomaly_score": max(float(row["anomaly_score"]) for row in run),
+        "source": "node2_anomaly_replay",
+    }
+
+
 def process(session, event, mapped):
     event_id = event["event_id"]
     handoff = {"schema_version": 1, "event_id": event_id, "model_evidence": event,
                "status": "manual_review", "requires_human_approval": True,
                "graph_evidence": None, "assessment": None}
     try:
-        session.run(RECORD_EVENT, event_id=event_id, wafer_id=event["wafer_id"],
+        is_anomaly = event.get("source") == "node2_anomaly_replay"
+        query = RECORD_ANOMALY if is_anomaly else RECORD_EVENT
+        session.run(query, event_id=event_id, wafer_id=event["wafer_id"],
                     properties=event).consume()
         if not mapped:
-            return handoff | {"reason": "No demo mapping for this CSV event"}
+            reason = ("No verified subsystem mapping for this anomaly"
+                      if is_anomaly else "No demo mapping for this CSV event")
+            return handoff | {"reason": reason}
         seed_demo(session, event_id)
         record = session.run(Query(RETRIEVE, timeout=1.5), event_id=event_id).single()
     except (Neo4jError, DriverError) as exc:
@@ -171,14 +215,19 @@ def process(session, event, mapped):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path, default=ROOT / "data/inference_output.csv")
+    parser.add_argument("--anomaly-alerts", action="store_true",
+                        help="Import a Node 2 score replay with alert markers")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--all", action="store_true", help="Include unmapped drift events")
     args = parser.parse_args()
-    events = [(e, (e["wafer_id"], e["start_sec"], e["end_sec"]) == DEMO_EVENT)
-              for e in drift_events(args.csv)]
-    selected = [(event, mapped) for event, mapped in events if args.all or mapped]
+    if args.anomaly_alerts:
+        selected = [(event, False) for event in anomaly_events(args.csv)]
+    else:
+        events = [(e, (e["wafer_id"], e["start_sec"], e["end_sec"]) == DEMO_EVENT)
+                  for e in drift_events(args.csv)]
+        selected = [(event, mapped) for event, mapped in events if args.all or mapped]
     if not selected:
-        parser.error("no matching drift events in this CSV")
+        parser.error("no matching events in this CSV")
     if args.csv.resolve() == args.output.resolve():
         parser.error("output must differ from the input CSV")
     password = os.getenv("NEO4J_PASSWORD")

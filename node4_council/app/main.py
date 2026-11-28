@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app import __version__
+from app.anomaly_review import router as anomaly_review_router
 from app.audit import AuditLog
 from app.config import get_settings
 from app.council_graph import get_council_graph
@@ -90,6 +91,7 @@ app = FastAPI(
     version=__version__,
     lifespan=lifespan,
 )
+app.include_router(anomaly_review_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.cors_allow_origins),
