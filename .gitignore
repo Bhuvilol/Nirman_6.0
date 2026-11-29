@@ -48,3 +48,7 @@ data/complete_process_data.csv
 /MODELOUTPUT/node2_enriched_dataset.csv.gz
 /MODELOUTPUT/node2_recalculated_anomalies.csv
 .~lock.*#
+
+# Exclude specific heavy/unwanted screenshot
+screenshots/NanoShield Industrial AI Control Center.png
+
