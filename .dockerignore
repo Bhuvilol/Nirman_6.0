@@ -7,3 +7,5 @@ react
 **/*.csv.gz
 .git
 .venv
+node4_council/runs
+node4_council/.env
