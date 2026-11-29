@@ -2,7 +2,7 @@ services:
   - type: web
     name: nanoshield-live
     runtime: docker
-    plan: starter        # free plan sleeps when idle; use a paid plan for demos
+    plan: free           # sleeps after 15 min idle; wake it before the demo
     numInstances: 1      # shared in-memory run: never scale beyond one
     healthCheckPath: /health
     envVars:
