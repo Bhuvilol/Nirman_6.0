@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "cd react && npm ci",
+  "buildCommand": "cd react && npm run build",
+  "outputDirectory": "react/dist",
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}

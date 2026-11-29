@@ -1,0 +1,6 @@
+/*
+!/react
+!/vercel.json
+/react/node_modules
+/react/dist
+/react/.env.local
