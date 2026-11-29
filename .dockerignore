@@ -4,7 +4,6 @@ MODELOUTPUT
 screenshots
 react
 **/__pycache__
-**/*.csv.gz
 .git
 .venv
 node4_council/runs
