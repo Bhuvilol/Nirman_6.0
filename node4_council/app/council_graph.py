@@ -22,6 +22,7 @@ from typing import Annotated, Any, Required, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
+from app.progress import record
 from app.config import Settings, get_settings
 from app.graph_rag import SAFE_FALLBACK_MARKER, retrieve_graph_rag
 from app.guardrails import (
@@ -103,15 +104,39 @@ class CouncilRun:
 Node = Callable[[CouncilState], Awaitable[dict[str, Any]]]
 
 
+
+
+ASSESSMENT_FIELDS = {
+    "yield_agent_node": "yield_assessment",
+    "throughput_agent_node": "throughput_assessment",
+    "safety_agent_node": "safety_assessment",
+}
+
+
 def traced(node: Node) -> Node:
     """Time a node and record whether LLM, fallback or fixed logic produced it."""
 
     @functools.wraps(node)
     async def wrapper(state: CouncilState) -> dict[str, Any]:
         started = time.perf_counter()
-        update = await node(state)
+        evidence = state.get("evidence")
+        if evidence:
+            record(evidence.event_id, node.__name__, "started")
+        try:
+            update = await node(state)
+        except Exception:
+            if evidence:
+                record(evidence.event_id, node.__name__, "failed")
+            raise
         mode, detail = update.pop("trace", ("deterministic", None))
         elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
+        if evidence:
+            field = ASSESSMENT_FIELDS.get(node.__name__)
+            recommendation = update.get("recommendation")
+            conclusion = (update.get(field) if field else
+                          recommendation.recommended_mitigation if recommendation else detail)
+            record(evidence.event_id, node.__name__, "completed",
+                   duration_ms=elapsed_ms, mode=mode, conclusion=conclusion)
         update["node_trace"] = {
             node.__name__: NodeTrace(mode=mode, duration_ms=elapsed_ms, detail=detail)
         }

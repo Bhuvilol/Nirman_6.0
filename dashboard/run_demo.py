@@ -1,4 +1,4 @@
-"""Replay Wafer 08 through the fitted baseline, Neo4j, Node 4 and dashboard."""
+"""Replay Wafer 08 through the fitted baseline, Neo4j, and Node 4."""
 import argparse
 from contextlib import contextmanager
 import json
@@ -119,9 +119,7 @@ def main():
         run("node3_graph/review_handoff.py", "--handoff", handoff, "--telemetry", args.telemetry,
             "--output", reviewed, "--council-url", url,
             "--requests", args.output / "node4_requests.jsonl")
-    run("dashboard/build_replay.py", "--scores", scores_csv, "--handoff", reviewed,
-        "--threshold", DEMO_THRESHOLD, "--output", args.output / "dashboard.html")
-    print(f"{len(scores):,} scores and {len(times)} alerts. Open {args.output / 'dashboard.html'}")
+    print(f"{len(scores):,} scores and {len(times)} alerts. Results in {args.output}")
 
 
 if __name__ == "__main__":

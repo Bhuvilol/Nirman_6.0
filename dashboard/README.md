@@ -1,4 +1,4 @@
-# NanoShield local replay demo
+# NanoShield replay runner
 
 Use the training dataset prepared in [the Node 2 runbook](../node2_kaggle/README.md).
 Start a demo Neo4j instance with Bolt available and set `NEO4J_PASSWORD`.
@@ -17,9 +17,8 @@ evidence graph, and starts and stops a local Node 4 advisory service. Provide
 `--council-url http://127.0.0.1:8004` to target an already running Node 4
 instead. Use `--model` to select a trusted baseline Joblib artifact.
 
-Open `node2_kaggle/results/automatic/dashboard.html`. Select an alert time to
-zoom into it. Expand **Graph evidence** to see the event trace and counts of
-the records retrieved from Neo4j.
+The run writes the scores, Node 3 evidence, and Node 4 responses to the
+output directory.
 
 ## Handoff to Node 4
 

@@ -13,6 +13,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import ConfigDict, model_validator
 
+from app.progress import for_alert
 from app.config import get_settings
 from app.graph_rag import SAFE_FALLBACK_MARKER
 from app.schemas import (
@@ -116,3 +117,8 @@ async def attributed_alert(
         graph_trace=handoff.graph_rag_context.graph_trace,
         recommendation=outcome.recommendation,
     )
+
+
+@router.get("/api/v1/attributed-alert/{event_id}/progress")
+def attributed_progress(event_id: str) -> dict:
+    return {"event_id": event_id, "events": for_alert(event_id)}

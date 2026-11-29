@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: nanoshield-live
+    runtime: docker
+    plan: starter        # free plan sleeps when idle; use a paid plan for demos
+    numInstances: 1      # shared in-memory run: never scale beyond one
+    healthCheckPath: /health
+    envVars:
+      - key: LIVE_FRONTEND_ORIGINS
+        sync: false      # e.g. https://your-app.vercel.app
+      - key: LIVE_OPERATOR_TOKEN
+        generateValue: true

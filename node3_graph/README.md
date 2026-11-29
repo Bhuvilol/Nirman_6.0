@@ -97,10 +97,6 @@ python node3_graph/review_handoff.py \
   --handoff /tmp/node3-baseline-handoff.jsonl \
   --telemetry node2_kaggle/node2_enriched_dataset.csv.gz \
   --output /tmp/node4-reviewed-handoff.jsonl
-python dashboard/build_replay.py \
-  --scores node2_kaggle/results/wafer_review/wafer_08_baseline_demo_alerts.csv \
-  --handoff /tmp/node4-reviewed-handoff.jsonl \
-  --threshold 0.6303748673648933 --output /tmp/nirman-dashboard.html
 ```
 
 Node 4's advisory route returns manual review and a diagnostic check for events

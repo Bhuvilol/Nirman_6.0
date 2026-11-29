@@ -1,0 +1,9 @@
+data
+models
+MODELOUTPUT
+screenshots
+react
+**/__pycache__
+**/*.csv.gz
+.git
+.venv
