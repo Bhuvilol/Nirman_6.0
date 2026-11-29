@@ -14,12 +14,18 @@ import math
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal, TypeVar
 
 from app.audit import AuditLog
 from app.config import Settings
 from app.council_graph import CouncilRun, execute_council
-from app.schemas import CopilotRecommendation, DriftAlert
+from app.schemas import (
+    CopilotRecommendation,
+    DriftAlert,
+    EvidenceLink,
+    GraphRagContext,
+    WireModel,
+)
 from app.triage import classify_urgency, sensor_quality_flags, threshold_breached
 
 logger = logging.getLogger(__name__)
@@ -35,6 +41,8 @@ _FALLBACK_WINDOW_SEC = 10
 ConditionKey = tuple[str, str, str]
 Publisher = Callable[[CopilotRecommendation], Awaitable[None]]
 Runner = Callable[..., Awaitable[CouncilRun]]
+ReviewRequest = TypeVar("ReviewRequest", bound=WireModel)
+ReviewResult = TypeVar("ReviewResult", bound=WireModel)
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +58,20 @@ class _Entry:
     created: float
     expires: float = math.inf  # Never expires while the council is running.
     task: asyncio.Task[tuple[CopilotRecommendation, bool]] | None = None
+    # Set when the caller supplied the evidence instead of asking for retrieval.
+    context: GraphRagContext | None = None
+    evidence: EvidenceLink | None = None
+
+    def lacks(self, context: GraphRagContext | None, evidence: EvidenceLink | None) -> bool:
+        """True when a request supplies evidence this result was not built from."""
+        return context is not None and (context, evidence) != (self.context, self.evidence)
+
+
+@dataclass(frozen=True, slots=True)
+class _Review:
+    request: WireModel
+    result: Any
+    expires: float
 
 
 class CouncilOrchestrator:
@@ -69,6 +91,46 @@ class CouncilOrchestrator:
         self._clock = clock
         self._active: dict[ConditionKey, _Entry] = {}
         self._by_alert_id: dict[str, _Entry] = {}
+        self._reviews: dict[str, _Review] = {}
+
+    def reset(self) -> None:
+        """Forget all remembered alerts and reviews."""
+        self._active.clear()
+        self._by_alert_id.clear()
+        self._reviews.clear()
+
+    async def handle_review(
+        self,
+        request: ReviewRequest,
+        build: Callable[[ReviewRequest], ReviewResult],
+        *,
+        force: bool = False,
+    ) -> tuple[ReviewResult, CouncilStatus]:
+        """Guard and record a diagnostic review that involves no council run."""
+        now, window = self._clock(), self._settings.duplicate_window_sec
+        for key in [k for k, review in self._reviews.items() if review.expires <= now]:
+            del self._reviews[key]
+        event_id: str = getattr(request, "event_id")
+        cached = self._reviews.get(event_id)
+        if not force and window > 0 and cached and cached.request == request:
+            if self._audit:
+                await self._audit.write("ANOMALY_REVIEW_DEDUPLICATED", {"event_id": event_id})
+            return cached.result, "duplicate"
+
+        status: CouncilStatus = "forced" if force else "new"
+        result = build(request)
+        # Stored before the next await, so concurrent repeats see it.
+        self._reviews[event_id] = _Review(request, result, now + window)
+        if self._audit:
+            await self._audit.write(
+                "ANOMALY_REVIEW",
+                {
+                    "status": status,
+                    "request": request.model_dump(mode="json"),
+                    "response": result.model_dump(mode="json"),
+                },
+            )
+        return result, status
 
     def escalation_reason(self, active: _Entry, alert: DriftAlert) -> str | None:
         """Return why ``alert`` must be re-evaluated despite an active result."""
@@ -97,20 +159,35 @@ class CouncilOrchestrator:
             for key in [key for key, entry in table.items() if entry.expires <= now]:
                 del table[key]
 
-    async def handle(self, alert: DriftAlert, *, force: bool = False) -> CouncilOutcome:
-        """Process one alert. ``force`` bypasses the duplicate guard."""
+    async def handle(
+        self,
+        alert: DriftAlert,
+        *,
+        force: bool = False,
+        rag_context: GraphRagContext | None = None,
+        evidence: EvidenceLink | None = None,
+    ) -> CouncilOutcome:
+        """Process one alert. ``force`` bypasses the duplicate guard.
+
+        ``rag_context`` replaces retrieval. New evidence is always re-evaluated, so
+        a result is never reused for evidence it was not built from.
+        """
         self._prune()
         key = (alert.chamber_id, alert.suspected_subsystem, alert.anomaly_signature)
         status: CouncilStatus = "forced" if force else "new"
 
         while not force and self._settings.duplicate_window_sec > 0:
             same = self._by_alert_id.get(alert.alert_id)
-            if same is not None and same.alert == alert:
+            if same and same.alert == alert and not same.lacks(rag_context, evidence):
                 return await self._reuse(alert, same, "duplicate")
             active = self._active.get(key)
             if active is None:
                 break
-            reason = self.escalation_reason(active, alert)
+            reason = (
+                "new evidence supplied"
+                if active.lacks(rag_context, evidence)
+                else self.escalation_reason(active, alert)
+            )
             if reason is None:
                 assert active.task is not None
                 result, _ = await asyncio.shield(active.task)
@@ -126,7 +203,9 @@ class CouncilOrchestrator:
 
         # No await between the checks above and registration, so rapid-fire
         # requests cannot both start a run.
-        entry = _Entry(alert=alert, created=self._clock())
+        entry = _Entry(
+            alert=alert, created=self._clock(), context=rag_context, evidence=evidence
+        )
         self._active[key] = entry
         self._by_alert_id[alert.alert_id] = entry
         entry.task = asyncio.create_task(self._run(entry, key, status))
@@ -157,7 +236,12 @@ class CouncilOrchestrator:
         self, entry: _Entry, key: ConditionKey, status: CouncilStatus
     ) -> tuple[CopilotRecommendation, bool]:
         try:
-            run = await self._runner(entry.alert, settings=self._settings)
+            supplied: dict[str, Any] = {}
+            if entry.context is not None:
+                supplied["rag_context"] = entry.context
+            if entry.evidence is not None:
+                supplied["evidence"] = entry.evidence
+            run = await self._runner(entry.alert, settings=self._settings, **supplied)
         except BaseException:
             # Forget failed runs so the alert can be retried immediately.
             if self._active.get(key) is entry:
@@ -192,6 +276,11 @@ class CouncilOrchestrator:
             "llm_model": self._settings.ollama_model,
             "alert": state["alert"].model_dump(mode="json"),
             "rag_source": state["rag_source"],
+            "evidence": (
+                recommendation.evidence.model_dump(mode="json")
+                if recommendation.evidence
+                else None
+            ),
             "rag_context": state["rag_context"].model_dump(mode="json"),
             "agent_consensus": recommendation.agent_consensus.model_dump(mode="json"),
             "parameter_diff": {

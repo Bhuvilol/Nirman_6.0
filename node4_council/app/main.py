@@ -25,6 +25,7 @@ from app.config import get_settings
 from app.council_graph import get_council_graph
 from app.graph_rag import close_neo4j_driver
 from app.llm import warm_up
+from app.node3_handoff import router as node3_handoff_router
 from app.orchestrator import CouncilOrchestrator
 from app.schemas import CopilotRecommendation, DriftAlert
 from app.ws_manager import ConnectionManager
@@ -92,6 +93,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(anomaly_review_router)
+app.include_router(node3_handoff_router)
+app.state.orchestrator = orchestrator
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.cors_allow_origins),

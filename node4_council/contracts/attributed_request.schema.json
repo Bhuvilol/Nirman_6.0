@@ -1,0 +1,300 @@
+{
+  "$defs": {
+    "Attribution": {
+      "additionalProperties": false,
+      "description": "Node 3's statement that the equipment attribution was verified.",
+      "properties": {
+        "verified": {
+          "const": true,
+          "title": "Verified",
+          "type": "boolean"
+        },
+        "method": {
+          "minLength": 1,
+          "title": "Method",
+          "type": "string"
+        },
+        "verified_by": {
+          "minLength": 1,
+          "title": "Verified By",
+          "type": "string"
+        }
+      },
+      "required": [
+        "verified",
+        "method",
+        "verified_by"
+      ],
+      "title": "Attribution",
+      "type": "object"
+    },
+    "DriftAlert": {
+      "properties": {
+        "event_type": {
+          "const": "DRIFT_ALERT",
+          "title": "Event Type",
+          "type": "string"
+        },
+        "alert_id": {
+          "minLength": 1,
+          "title": "Alert Id",
+          "type": "string"
+        },
+        "chamber_id": {
+          "minLength": 1,
+          "title": "Chamber Id",
+          "type": "string"
+        },
+        "suspected_subsystem": {
+          "minLength": 1,
+          "title": "Suspected Subsystem",
+          "type": "string"
+        },
+        "anomaly_signature": {
+          "minLength": 1,
+          "title": "Anomaly Signature",
+          "type": "string"
+        },
+        "drift_velocity_per_min": {
+          "title": "Drift Velocity Per Min",
+          "type": "number"
+        },
+        "time_to_threshold_sec": {
+          "minimum": 0,
+          "title": "Time To Threshold Sec",
+          "type": "integer"
+        },
+        "confidence": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Confidence",
+          "type": "number"
+        },
+        "window_summary": {
+          "$ref": "#/$defs/WindowSummary"
+        }
+      },
+      "required": [
+        "event_type",
+        "alert_id",
+        "chamber_id",
+        "suspected_subsystem",
+        "anomaly_signature",
+        "drift_velocity_per_min",
+        "time_to_threshold_sec",
+        "confidence",
+        "window_summary"
+      ],
+      "title": "DriftAlert",
+      "type": "object"
+    },
+    "GraphRagContext": {
+      "properties": {
+        "chamber_id": {
+          "minLength": 1,
+          "title": "Chamber Id",
+          "type": "string"
+        },
+        "suspected_subsystem": {
+          "minLength": 1,
+          "title": "Suspected Subsystem",
+          "type": "string"
+        },
+        "anomaly_signature": {
+          "minLength": 1,
+          "title": "Anomaly Signature",
+          "type": "string"
+        },
+        "historical_root_cause": {
+          "minLength": 1,
+          "title": "Historical Root Cause",
+          "type": "string"
+        },
+        "oem_safety_bounds": {
+          "$ref": "#/$defs/OemSafetyBounds"
+        },
+        "prior_resolution_summary": {
+          "minLength": 1,
+          "title": "Prior Resolution Summary",
+          "type": "string"
+        },
+        "graph_trace": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Graph Trace",
+          "type": "array"
+        },
+        "prior_resolution_parameters": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProposedParameters"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "chamber_id",
+        "suspected_subsystem",
+        "anomaly_signature",
+        "historical_root_cause",
+        "oem_safety_bounds",
+        "prior_resolution_summary",
+        "graph_trace"
+      ],
+      "title": "GraphRagContext",
+      "type": "object"
+    },
+    "OemSafetyBounds": {
+      "description": "OEM actuator limits.\n\n``max_valve_adjustment_pct`` is signed: the permitted trim lies between zero\nand this value, so ``-5.0`` allows [-5.0, 0.0].",
+      "properties": {
+        "max_valve_adjustment_pct": {
+          "maximum": 100.0,
+          "minimum": -100.0,
+          "title": "Max Valve Adjustment Pct",
+          "type": "number"
+        },
+        "purge_flow_range_sccm": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "title": "Purge Flow Range Sccm",
+          "type": "array"
+        },
+        "max_purge_duration_sec": {
+          "minimum": 0,
+          "title": "Max Purge Duration Sec",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "max_valve_adjustment_pct",
+        "purge_flow_range_sccm",
+        "max_purge_duration_sec"
+      ],
+      "title": "OemSafetyBounds",
+      "type": "object"
+    },
+    "ProposedParameters": {
+      "description": "Actuator values that have not yet passed the safety gate.",
+      "properties": {
+        "target_valve_adjustment_pct": {
+          "title": "Target Valve Adjustment Pct",
+          "type": "number"
+        },
+        "purge_flow_sccm": {
+          "title": "Purge Flow Sccm",
+          "type": "number"
+        },
+        "purge_duration_sec": {
+          "title": "Purge Duration Sec",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "target_valve_adjustment_pct",
+        "purge_flow_sccm",
+        "purge_duration_sec"
+      ],
+      "title": "ProposedParameters",
+      "type": "object"
+    },
+    "WindowSummary": {
+      "properties": {
+        "window_seconds": {
+          "exclusiveMinimum": 0,
+          "title": "Window Seconds",
+          "type": "integer"
+        },
+        "sustained_drift_seconds": {
+          "minimum": 0,
+          "title": "Sustained Drift Seconds",
+          "type": "number"
+        },
+        "latest_backing_pressure_mtorr": {
+          "minimum": 0,
+          "title": "Latest Backing Pressure Mtorr",
+          "type": "number"
+        },
+        "critical_threshold_mtorr": {
+          "exclusiveMinimum": 0,
+          "title": "Critical Threshold Mtorr",
+          "type": "number"
+        }
+      },
+      "required": [
+        "window_seconds",
+        "sustained_drift_seconds",
+        "latest_backing_pressure_mtorr",
+        "critical_threshold_mtorr"
+      ],
+      "title": "WindowSummary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "event_id": {
+      "minLength": 1,
+      "title": "Event Id",
+      "type": "string"
+    },
+    "status": {
+      "const": "attributed",
+      "title": "Status",
+      "type": "string"
+    },
+    "evidence_ref": {
+      "minLength": 1,
+      "title": "Evidence Ref",
+      "type": "string"
+    },
+    "evidence_source": {
+      "enum": [
+        "verified_record",
+        "demo_fixture"
+      ],
+      "title": "Evidence Source",
+      "type": "string"
+    },
+    "attribution": {
+      "$ref": "#/$defs/Attribution"
+    },
+    "drift_alert": {
+      "$ref": "#/$defs/DriftAlert"
+    },
+    "graph_rag_context": {
+      "$ref": "#/$defs/GraphRagContext"
+    }
+  },
+  "required": [
+    "schema_version",
+    "event_id",
+    "status",
+    "evidence_ref",
+    "evidence_source",
+    "attribution",
+    "drift_alert",
+    "graph_rag_context"
+  ],
+  "title": "AttributedHandoff",
+  "type": "object"
+}

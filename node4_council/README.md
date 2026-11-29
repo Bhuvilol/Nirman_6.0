@@ -26,9 +26,12 @@ Browser testing: <http://127.0.0.1:8004/docs>.
 |---|---|
 | Send an alert | `POST /api/v1/trigger-council` (add `?force=true` to bypass the duplicate guard) |
 | Receive recommendations | `WS /ws/recommendations` |
+| Node 3: event with unknown cause | `POST /api/v1/review-anomaly` |
+| Node 3: event with verified cause and evidence | `POST /api/v1/attributed-alert` |
 | Status | `GET /health` |
 
-Sample messages are in `mocks/`.
+Sample messages are in `mocks/`. Node 3 handoff schemas and examples are in
+[contracts/](contracts/README.md).
 
 ### Fields added to `COPILOT_RECOMMENDATION`
 

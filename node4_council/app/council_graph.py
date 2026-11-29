@@ -38,6 +38,7 @@ from app.schemas import (
     ClampedField,
     CopilotRecommendation,
     DriftAlert,
+    EvidenceLink,
     ExecutionParameters,
     GraphRagContext,
     NodeTrace,
@@ -75,6 +76,7 @@ class CouncilState(TypedDict, total=False):
 
     alert: Required[DriftAlert]
     settings: Required[Settings]
+    evidence: EvidenceLink
     rag_context: GraphRagContext
     rag_source: RagSource
     bounds: EffectiveBounds
@@ -400,7 +402,16 @@ async def synthesizer_node(state: CouncilState) -> dict[str, Any]:
     else:
         params = NO_ACTUATION.model_copy()
 
+    evidence = state.get("evidence")
+    mitigation = _mitigation_text(state, params)
+    if evidence is not None and evidence.evidence_source == "demo_fixture":
+        mitigation = (
+            "DEMO FIXTURE: simulated incident and OEM limits, not for equipment use. "
+            f"{mitigation}"
+        )
+
     recommendation = CopilotRecommendation(
+        evidence=evidence,
         alert_id=alert.alert_id,
         chamber_id=alert.chamber_id,
         fault_location=alert.suspected_subsystem,
@@ -412,7 +423,7 @@ async def synthesizer_node(state: CouncilState) -> dict[str, Any]:
             safety_agent=state["safety_assessment"],
         ),
         graph_trace=list(context.graph_trace),
-        recommended_mitigation=_mitigation_text(state, params),
+        recommended_mitigation=mitigation,
         execution_parameters=params,
         operational_assessment=OperationalAssessment(
             operational_posture=triage.posture,
@@ -468,14 +479,18 @@ async def execute_council(
     *,
     rag_context: GraphRagContext | None = None,
     settings: Settings | None = None,
+    evidence: EvidenceLink | None = None,
 ) -> CouncilRun:
     """Run the council and attach timing and trace metadata.
 
-    Pass ``rag_context`` to replay a stored context instead of retrieving one.
+    Pass ``rag_context`` to use supplied or stored context instead of retrieving it,
+    and ``evidence`` to link the result to a Node 3 handoff.
     """
     initial: CouncilState = {"alert": alert, "settings": settings or get_settings()}
     if rag_context is not None:
         initial["rag_context"] = rag_context
+    if evidence is not None:
+        initial["evidence"] = evidence
     started = time.perf_counter()
     state: CouncilState = await get_council_graph().ainvoke(initial)
     total_ms = round((time.perf_counter() - started) * 1000, 2)

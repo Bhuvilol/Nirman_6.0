@@ -1,0 +1,67 @@
+{
+  "properties": {
+    "event_id": {
+      "minLength": 1,
+      "title": "Event Id",
+      "type": "string"
+    },
+    "disposition": {
+      "const": "manual_review",
+      "default": "manual_review",
+      "title": "Disposition",
+      "type": "string"
+    },
+    "evidence_ref": {
+      "minLength": 1,
+      "title": "Evidence Ref",
+      "type": "string"
+    },
+    "diagnostic_next_step": {
+      "minLength": 1,
+      "title": "Diagnostic Next Step",
+      "type": "string"
+    },
+    "requires_human_approval": {
+      "const": true,
+      "default": true,
+      "title": "Requires Human Approval",
+      "type": "boolean"
+    },
+    "peer_summary": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Peer Summary"
+    },
+    "graph_trace": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Graph Trace",
+      "type": "array"
+    },
+    "findings": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Findings",
+      "type": "array"
+    }
+  },
+  "required": [
+    "event_id",
+    "evidence_ref",
+    "diagnostic_next_step"
+  ],
+  "title": "AnomalyReviewResponse",
+  "type": "object"
+}

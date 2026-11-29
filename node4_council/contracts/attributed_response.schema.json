@@ -1,0 +1,499 @@
+{
+  "$defs": {
+    "AgentConsensus": {
+      "properties": {
+        "yield_agent": {
+          "minLength": 1,
+          "title": "Yield Agent",
+          "type": "string"
+        },
+        "throughput_agent": {
+          "minLength": 1,
+          "title": "Throughput Agent",
+          "type": "string"
+        },
+        "safety_agent": {
+          "minLength": 1,
+          "title": "Safety Agent",
+          "type": "string"
+        }
+      },
+      "required": [
+        "yield_agent",
+        "throughput_agent",
+        "safety_agent"
+      ],
+      "title": "AgentConsensus",
+      "type": "object"
+    },
+    "ClampedField": {
+      "description": "One proposed value that the safety gate forced back inside its limit.",
+      "properties": {
+        "field": {
+          "enum": [
+            "target_valve_adjustment_pct",
+            "purge_flow_sccm",
+            "purge_duration_sec"
+          ],
+          "title": "Field",
+          "type": "string"
+        },
+        "proposed": {
+          "title": "Proposed",
+          "type": "number"
+        },
+        "clamped_to": {
+          "title": "Clamped To",
+          "type": "number"
+        },
+        "limit_source": {
+          "enum": [
+            "OEM",
+            "SAFE_FALLBACK",
+            "NODE4_HARD_LIMIT"
+          ],
+          "title": "Limit Source",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "proposed",
+        "clamped_to",
+        "limit_source",
+        "reason"
+      ],
+      "title": "ClampedField",
+      "type": "object"
+    },
+    "CopilotRecommendation": {
+      "additionalProperties": false,
+      "properties": {
+        "event_type": {
+          "const": "COPILOT_RECOMMENDATION",
+          "default": "COPILOT_RECOMMENDATION",
+          "title": "Event Type",
+          "type": "string"
+        },
+        "alert_id": {
+          "minLength": 1,
+          "title": "Alert Id",
+          "type": "string"
+        },
+        "chamber_id": {
+          "minLength": 1,
+          "title": "Chamber Id",
+          "type": "string"
+        },
+        "fault_location": {
+          "minLength": 1,
+          "title": "Fault Location",
+          "type": "string"
+        },
+        "root_cause": {
+          "minLength": 1,
+          "title": "Root Cause",
+          "type": "string"
+        },
+        "time_to_threshold_sec": {
+          "minimum": 0,
+          "title": "Time To Threshold Sec",
+          "type": "integer"
+        },
+        "agent_consensus": {
+          "$ref": "#/$defs/AgentConsensus"
+        },
+        "graph_trace": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Graph Trace",
+          "type": "array"
+        },
+        "recommended_mitigation": {
+          "minLength": 1,
+          "title": "Recommended Mitigation",
+          "type": "string"
+        },
+        "execution_parameters": {
+          "$ref": "#/$defs/ExecutionParameters"
+        },
+        "operational_assessment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperationalAssessment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "clamped_fields": {
+          "items": {
+            "$ref": "#/$defs/ClampedField"
+          },
+          "title": "Clamped Fields",
+          "type": "array"
+        },
+        "trade_off": {
+          "items": {
+            "$ref": "#/$defs/TradeOffOption"
+          },
+          "title": "Trade Off",
+          "type": "array"
+        },
+        "trace_metadata": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TraceMetadata"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EvidenceLink"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "alert_id",
+        "chamber_id",
+        "fault_location",
+        "root_cause",
+        "time_to_threshold_sec",
+        "agent_consensus",
+        "graph_trace",
+        "recommended_mitigation",
+        "execution_parameters"
+      ],
+      "title": "CopilotRecommendation",
+      "type": "object"
+    },
+    "EvidenceLink": {
+      "description": "Identifies the Node 3 evidence a recommendation was built from.",
+      "properties": {
+        "event_id": {
+          "minLength": 1,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "evidence_ref": {
+          "minLength": 1,
+          "title": "Evidence Ref",
+          "type": "string"
+        },
+        "evidence_source": {
+          "enum": [
+            "verified_record",
+            "demo_fixture"
+          ],
+          "title": "Evidence Source",
+          "type": "string"
+        },
+        "verified_by": {
+          "minLength": 1,
+          "title": "Verified By",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "evidence_ref",
+        "evidence_source",
+        "verified_by"
+      ],
+      "title": "EvidenceLink",
+      "type": "object"
+    },
+    "ExecutionParameters": {
+      "description": "Safety-validated parameters. Human approval cannot be switched off.",
+      "properties": {
+        "target_valve_adjustment_pct": {
+          "title": "Target Valve Adjustment Pct",
+          "type": "number"
+        },
+        "purge_flow_sccm": {
+          "minimum": 0,
+          "title": "Purge Flow Sccm",
+          "type": "number"
+        },
+        "purge_duration_sec": {
+          "minimum": 0,
+          "title": "Purge Duration Sec",
+          "type": "integer"
+        },
+        "requires_human_approval": {
+          "const": true,
+          "default": true,
+          "title": "Requires Human Approval",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "target_valve_adjustment_pct",
+        "purge_flow_sccm",
+        "purge_duration_sec"
+      ],
+      "title": "ExecutionParameters",
+      "type": "object"
+    },
+    "NodeTrace": {
+      "properties": {
+        "mode": {
+          "enum": [
+            "llm",
+            "fallback",
+            "deterministic"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "duration_ms": {
+          "minimum": 0,
+          "title": "Duration Ms",
+          "type": "number"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        }
+      },
+      "required": [
+        "mode",
+        "duration_ms"
+      ],
+      "title": "NodeTrace",
+      "type": "object"
+    },
+    "OperationalAssessment": {
+      "properties": {
+        "operational_posture": {
+          "enum": [
+            "URGENT_IMMINENT",
+            "ELEVATED_DRIFT",
+            "STABLE_WATCH",
+            "LOW_CONFIDENCE_ADVISORY"
+          ],
+          "title": "Operational Posture",
+          "type": "string"
+        },
+        "urgency": {
+          "enum": [
+            "URGENT_IMMINENT",
+            "ELEVATED_DRIFT",
+            "STABLE_WATCH"
+          ],
+          "title": "Urgency",
+          "type": "string"
+        },
+        "data_confidence": {
+          "enum": [
+            "HIGH",
+            "LOW"
+          ],
+          "title": "Data Confidence",
+          "type": "string"
+        },
+        "recommended_action": {
+          "enum": [
+            "MITIGATE",
+            "INVESTIGATE",
+            "PREPARE_ABORT"
+          ],
+          "title": "Recommended Action",
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "data_quality_flags": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Data Quality Flags",
+          "type": "array"
+        }
+      },
+      "required": [
+        "operational_posture",
+        "urgency",
+        "data_confidence",
+        "recommended_action",
+        "reasons",
+        "data_quality_flags"
+      ],
+      "title": "OperationalAssessment",
+      "type": "object"
+    },
+    "TraceMetadata": {
+      "properties": {
+        "run_id": {
+          "minLength": 1,
+          "title": "Run Id",
+          "type": "string"
+        },
+        "rag_source": {
+          "enum": [
+            "mock",
+            "neo4j",
+            "safe_fallback",
+            "provided"
+          ],
+          "title": "Rag Source",
+          "type": "string"
+        },
+        "rag_ms": {
+          "minimum": 0,
+          "title": "Rag Ms",
+          "type": "number"
+        },
+        "council_ms": {
+          "minimum": 0,
+          "title": "Council Ms",
+          "type": "number"
+        },
+        "total_ms": {
+          "minimum": 0,
+          "title": "Total Ms",
+          "type": "number"
+        },
+        "nodes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/NodeTrace"
+          },
+          "title": "Nodes",
+          "type": "object"
+        }
+      },
+      "required": [
+        "run_id",
+        "rag_source",
+        "rag_ms",
+        "council_ms",
+        "total_ms",
+        "nodes"
+      ],
+      "title": "TraceMetadata",
+      "type": "object"
+    },
+    "TradeOffOption": {
+      "properties": {
+        "option": {
+          "enum": [
+            "IN_SITU_MITIGATION",
+            "IMMEDIATE_CHAMBER_ABORT",
+            "INVESTIGATE_ONLY"
+          ],
+          "title": "Option",
+          "type": "string"
+        },
+        "selected": {
+          "title": "Selected",
+          "type": "boolean"
+        },
+        "rationale": {
+          "minLength": 1,
+          "title": "Rationale",
+          "type": "string"
+        }
+      },
+      "required": [
+        "option",
+        "selected",
+        "rationale"
+      ],
+      "title": "TradeOffOption",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "event_id": {
+      "minLength": 1,
+      "title": "Event Id",
+      "type": "string"
+    },
+    "disposition": {
+      "const": "council_review",
+      "default": "council_review",
+      "title": "Disposition",
+      "type": "string"
+    },
+    "evidence_ref": {
+      "minLength": 1,
+      "title": "Evidence Ref",
+      "type": "string"
+    },
+    "evidence_source": {
+      "enum": [
+        "verified_record",
+        "demo_fixture"
+      ],
+      "title": "Evidence Source",
+      "type": "string"
+    },
+    "graph_trace": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Graph Trace",
+      "type": "array"
+    },
+    "requires_human_approval": {
+      "const": true,
+      "default": true,
+      "title": "Requires Human Approval",
+      "type": "boolean"
+    },
+    "recommendation": {
+      "$ref": "#/$defs/CopilotRecommendation"
+    }
+  },
+  "required": [
+    "event_id",
+    "evidence_ref",
+    "evidence_source",
+    "graph_trace",
+    "recommendation"
+  ],
+  "title": "AttributedCouncilResponse",
+  "type": "object"
+}
