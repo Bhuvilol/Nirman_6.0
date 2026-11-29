@@ -1,0 +1,132 @@
+{
+  "$defs": {
+    "PeerReference": {
+      "properties": {
+        "observed_regime": {
+          "minLength": 1,
+          "title": "Observed Regime",
+          "type": "string"
+        },
+        "reference": {
+          "minLength": 1,
+          "title": "Reference",
+          "type": "string"
+        },
+        "peer_count": {
+          "exclusiveMinimum": 0,
+          "title": "Peer Count",
+          "type": "integer"
+        },
+        "at_alert": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "At Alert",
+          "type": "object"
+        },
+        "peer_ranges": {
+          "additionalProperties": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "title": "Peer Ranges",
+          "type": "object"
+        }
+      },
+      "required": [
+        "observed_regime",
+        "reference",
+        "peer_count",
+        "at_alert",
+        "peer_ranges"
+      ],
+      "title": "PeerReference",
+      "type": "object"
+    },
+    "SignalSummary": {
+      "properties": {
+        "before_mean": {
+          "title": "Before Mean",
+          "type": "number"
+        },
+        "event_mean": {
+          "title": "Event Mean",
+          "type": "number"
+        }
+      },
+      "required": [
+        "before_mean",
+        "event_mean"
+      ],
+      "title": "SignalSummary",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "event_id": {
+      "minLength": 1,
+      "title": "Event Id",
+      "type": "string"
+    },
+    "wafer_id": {
+      "minLength": 1,
+      "title": "Wafer Id",
+      "type": "string"
+    },
+    "status": {
+      "const": "manual_review",
+      "title": "Status",
+      "type": "string"
+    },
+    "evidence_ref": {
+      "minLength": 1,
+      "title": "Evidence Ref",
+      "type": "string"
+    },
+    "signals": {
+      "additionalProperties": {
+        "$ref": "#/$defs/SignalSummary"
+      },
+      "minProperties": 1,
+      "title": "Signals",
+      "type": "object"
+    },
+    "peer_reference": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PeerReference"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "graph_trace": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Graph Trace",
+      "type": "array"
+    }
+  },
+  "required": [
+    "event_id",
+    "wafer_id",
+    "status",
+    "evidence_ref",
+    "signals"
+  ],
+  "title": "AnomalyReviewRequest",
+  "type": "object"
+}

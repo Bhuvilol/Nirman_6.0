@@ -51,6 +51,7 @@ class Settings:
     duplicate_window_sec: int
     audit_log_enabled: bool
     audit_log_path: Path
+    allow_demo_evidence: bool
 
 
 def _env_str(name: str, default: str) -> str:
@@ -161,6 +162,7 @@ def load_settings() -> Settings:
         duplicate_window_sec=_env_non_negative_int("DUPLICATE_WINDOW_SEC", 60),
         audit_log_enabled=_env_bool("AUDIT_LOG_ENABLED", True),
         audit_log_path=audit_path,
+        allow_demo_evidence=_env_bool("ALLOW_DEMO_EVIDENCE", False),
     )
     if settings.hard_purge_flow_min_sccm > settings.hard_purge_flow_max_sccm:
         raise ValueError("HARD_PURGE_FLOW_MIN_SCCM must not exceed HARD_PURGE_FLOW_MAX_SCCM")

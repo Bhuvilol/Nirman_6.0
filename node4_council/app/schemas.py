@@ -21,6 +21,7 @@ ParameterName = Literal[
 TradeOffName = Literal["IN_SITU_MITIGATION", "IMMEDIATE_CHAMBER_ABORT", "INVESTIGATE_ONLY"]
 NodeMode = Literal["llm", "fallback", "deterministic"]
 RagSource = Literal["mock", "neo4j", "safe_fallback", "provided"]
+EvidenceSource = Literal["verified_record", "demo_fixture"]
 
 
 class WireModel(BaseModel):
@@ -157,6 +158,15 @@ class TraceMetadata(WireModel):
     nodes: dict[str, NodeTrace]
 
 
+class EvidenceLink(WireModel):
+    """Identifies the Node 3 evidence a recommendation was built from."""
+
+    event_id: NonEmptyStr
+    evidence_ref: NonEmptyStr
+    evidence_source: EvidenceSource
+    verified_by: NonEmptyStr
+
+
 class CopilotRecommendation(WireModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -175,3 +185,4 @@ class CopilotRecommendation(WireModel):
     clamped_fields: list[ClampedField] = Field(default_factory=list)
     trade_off: list[TradeOffOption] = Field(default_factory=list)
     trace_metadata: TraceMetadata | None = None
+    evidence: EvidenceLink | None = None  # Set only for Node 3 handoffs.

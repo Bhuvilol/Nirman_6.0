@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "event_id": "drift-f83df0fe2c111f580d88",
+  "disposition": "council_review",
+  "evidence_ref": "drift-f83df0fe2c111f580d88-demo-evidence",
+  "evidence_source": "demo_fixture",
+  "graph_trace": [
+    "Etch_Chamber_04",
+    "Throttle_Valve_B",
+    "Incident_Log_2025_09",
+    "OEM_Manual_Sec_4.2",
+    "Resolution_2025_09"
+  ],
+  "requires_human_approval": true,
+  "recommendation": {
+    "event_type": "COPILOT_RECOMMENDATION",
+    "alert_id": "ALT-drift-f83df0fe2c111f580d88",
+    "chamber_id": "Etch_Chamber_04",
+    "fault_location": "Throttle_Valve_B",
+    "root_cause": "Sub-micron polymer buildup on exhaust conductance surfaces causing localized vacuum drag.",
+    "time_to_threshold_sec": 222,
+    "agent_consensus": {
+      "yield_agent": "HIGH scrap risk. The backing pressure is 42.8 mTorr, 9.2 mTorr below the 52 mTorr limit, drifting at 2.45 mTorr/min. It will reach the threshold in 222 seconds with 91% detection confidence. Sub-micron polymer buildup on exhaust conductance surfaces is causing localized vacuum drag, risking contamination and batch scrap for in-process wafers.",
+      "throughput_agent": "In-situ correction is preferred to protect tool uptime. The prior resolution used a dynamic N2 purge at 220 sccm for 90s with a -3.5% throttle valve trim, which restored pressure without aborting the batch. The 90 s purge fits within the 222 s time-to-threshold window, supporting the proposed action. Proposed for safety review: valve trim -3.5%, N2 purge 220 sccm for 90 s.",
+      "safety_agent": "Verdict: PROCEED to operator review because the 90 s purge fits the 222 s window and data confidence is HIGH. All proposed values are within the OEM limits. Envelope (OEM): valve trim [-5, 0]%, purge flow [180, 250] sccm, purge duration <= 120 s. Approved for operator review: valve trim -3.5%, N2 purge 220 sccm for 90 s. Human approval is mandatory before any execution."
+    },
+    "graph_trace": [
+      "Etch_Chamber_04",
+      "Throttle_Valve_B",
+      "Incident_Log_2025_09",
+      "OEM_Manual_Sec_4.2",
+      "Resolution_2025_09"
+    ],
+    "recommended_mitigation": "DEMO FIXTURE: simulated incident and OEM limits, not for equipment use. Pending human operator approval: on Etch_Chamber_04 / Throttle_Valve_B, apply a -3.5% throttle valve trim with a dynamic N2 purge at 220 sccm for 90 s, and monitor backing pressure against the 52 mTorr limit. Escalate to a controlled chamber abort if pressure keeps rising.",
+    "execution_parameters": {
+      "target_valve_adjustment_pct": -3.5,
+      "purge_flow_sccm": 220.0,
+      "purge_duration_sec": 90,
+      "requires_human_approval": true
+    },
+    "operational_assessment": {
+      "operational_posture": "ELEVATED_DRIFT",
+      "urgency": "ELEVATED_DRIFT",
+      "data_confidence": "HIGH",
+      "recommended_action": "MITIGATE",
+      "reasons": [
+        "222 s to threshold"
+      ],
+      "data_quality_flags": []
+    },
+    "clamped_fields": [],
+    "trade_off": [
+      {
+        "option": "IN_SITU_MITIGATION",
+        "selected": true,
+        "rationale": "Selected because the 90 s purge fits the 222 s window and data confidence is HIGH, leaving 132 s of margin while keeping the batch in the chamber."
+      },
+      {
+        "option": "IMMEDIATE_CHAMBER_ABORT",
+        "selected": false,
+        "rationale": "Not selected now: an abort interrupts the in-process batch while 132 s of margin remains. Reconsider at once if pressure keeps rising toward 52 mTorr. No downtime or scrap cost data is available to quantify the trade-off."
+      },
+      {
+        "option": "INVESTIGATE_ONLY",
+        "selected": false,
+        "rationale": "Not selected: waiting uses the window without correcting the drift."
+      }
+    ],
+    "trace_metadata": {
+      "run_id": "e16f579d2e8348e29a1fc8ced5c3e642",
+      "rag_source": "provided",
+      "rag_ms": 0.01,
+      "council_ms": 14540.99,
+      "total_ms": 14541.0,
+      "nodes": {
+        "fetch_rag_node": {
+          "mode": "deterministic",
+          "duration_ms": 0.01,
+          "detail": "context supplied"
+        },
+        "orchestrator_node": {
+          "mode": "deterministic",
+          "duration_ms": 0.17,
+          "detail": "ELEVATED_DRIFT / MITIGATE"
+        },
+        "throughput_agent_node": {
+          "mode": "llm",
+          "duration_ms": 8650.66,
+          "detail": "qwen3:8b"
+        },
+        "yield_agent_node": {
+          "mode": "llm",
+          "duration_ms": 14512.06,
+          "detail": "qwen3:8b"
+        },
+        "safety_agent_node": {
+          "mode": "deterministic",
+          "duration_ms": 0.17,
+          "detail": null
+        },
+        "synthesizer_node": {
+          "mode": "deterministic",
+          "duration_ms": 0.29,
+          "detail": null
+        }
+      }
+    },
+    "evidence": {
+      "event_id": "drift-f83df0fe2c111f580d88",
+      "evidence_ref": "drift-f83df0fe2c111f580d88-demo-evidence",
+      "evidence_source": "demo_fixture",
+      "verified_by": "node3-demo-fixture"
+    }
+  }
+}

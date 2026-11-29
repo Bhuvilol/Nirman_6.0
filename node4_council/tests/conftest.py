@@ -17,6 +17,7 @@ os.environ.update(
         "LLM_PROVIDER": "mock",
         "DUPLICATE_WINDOW_SEC": "60",
         "AUDIT_LOG_ENABLED": "true",
+        "ALLOW_DEMO_EVIDENCE": "false",
         "AUDIT_LOG_PATH": str(Path(tempfile.mkdtemp()) / "audit.jsonl"),
     }
 )
@@ -26,6 +27,15 @@ import pytest  # noqa: E402
 from app.config import Settings  # noqa: E402
 from app.schemas import DriftAlert, GraphRagContext  # noqa: E402
 from run_scenarios import scenario_settings  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _fresh_orchestrator():
+    """The app's orchestrator is shared, so clear what earlier tests left behind."""
+    from app.main import orchestrator
+
+    orchestrator.reset()
+    yield
 
 
 @pytest.fixture
