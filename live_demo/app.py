@@ -192,9 +192,6 @@ async def investigate(alert: dict[str, Any]) -> None:
 def write_and_retrieve_graph(alert: dict[str, Any]) -> tuple[dict, dict, dict | None]:
     """Persist the live alert and bounded telemetry evidence, then read wafer context."""
     password = os.getenv("NEO4J_PASSWORD")
-    if not password:
-        raise RuntimeError("NEO4J_PASSWORD is not configured")
-
     source = state.telemetry
     wafer_rows = source[source.wafer_id.eq(alert["wafer_id"])]
     start, end = float(alert["start_sec"]), float(alert.get("end_sec", alert["alert_started_sec"]))
@@ -214,7 +211,18 @@ def write_and_retrieve_graph(alert: dict[str, Any]) -> tuple[dict, dict, dict | 
              "peak_anomaly_score": float(alert["peak_anomaly_score"]),
              "comparison": "preceding 12 seconds; recipe phase unverified",
              "signals": json.dumps(signals, allow_nan=False)}
-    uri = os.getenv("NODE3_NEO4J_URI", "bolt://127.0.0.1:7687")
+    if not password:
+        # No graph database configured (e.g. hosted demo): same evidence, built in memory.
+        peers = [{"id": wafer, "readings": values}
+                 for wafer, values in (peer or {}).get("peer_samples", {}).items()]
+        context = {"graph_trace": [alert["wafer_id"], alert["event_id"], evidence_ref],
+                   "process_runs": [], "oes_summaries": [], "etch_summaries": [],
+                   "evidence_source": "in_memory_no_neo4j",
+                   "telemetry_evidence": {**props, "signals": signals},
+                   "peers": sorted(peers, key=lambda row: row["id"]),
+                   "peer_at_alert": (peer or {}).get("at_alert", {})}
+        return context, signals, peer
+    uri =os.getenv("NODE3_NEO4J_URI", "bolt://127.0.0.1:7687")
     database = os.getenv("NEO4J_DATABASE", "neo4j")
     with GraphDatabase.driver(uri, auth=(os.getenv("NEO4J_USER", "neo4j"), password),
                               connection_timeout=2, connection_acquisition_timeout=3) as driver:
